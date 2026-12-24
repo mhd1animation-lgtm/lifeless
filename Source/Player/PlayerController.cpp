@@ -78,6 +78,11 @@ PlayerController::PlayerController(PhysicsWorld& physicsWorld)
 		LOG_ERROR("Failed to create the player CharacterVirtual instance: {}", exception.what());
 		throw;
 	}
+	if (m_impl->character == nullptr)
+	{
+		LOG_ERROR("Failed to create the player CharacterVirtual instance.");
+		throw std::runtime_error("Failed to create the player CharacterVirtual instance.");
+	}
 
 	LOG_INFO("Player CharacterVirtual initialized (height: {:.2f} m, radius: {:.2f} m).",
 		m_settings.capsuleHeight,
@@ -96,8 +101,16 @@ void PlayerController::Update(
 	bool sprint,
 	bool jump)
 {
-	if (m_impl->character == nullptr || deltaTime <= 0.0f)
+	if (m_impl == nullptr || m_impl->character == nullptr || !std::isfinite(deltaTime) || deltaTime <= 0.0f)
 	{
+		return;
+	}
+
+	JPH::PhysicsSystem* system = m_impl->physicsWorld.GetPhysicsSystem();
+	JPH::TempAllocator* allocator = m_impl->physicsWorld.GetTempAllocator();
+	if (system == nullptr || allocator == nullptr)
+	{
+		LOG_ERROR("Player update skipped because the physics system or allocator is unavailable.");
 		return;
 	}
 
@@ -141,13 +154,6 @@ void PlayerController::Update(
 	character.SetLinearVelocity(JPH::Vec3(movement.x, m_verticalVelocity, movement.z));
 	JPH::CharacterVirtual::ExtendedUpdateSettings updateSettings;
 	updateSettings.mWalkStairsStepUp = JPH::Vec3(0.0f, std::max(m_settings.stepUpHeight, 0.0f), 0.0f);
-	JPH::PhysicsSystem* system = m_impl->physicsWorld.GetPhysicsSystem();
-	JPH::TempAllocator* allocator = m_impl->physicsWorld.GetTempAllocator();
-	if (system == nullptr || allocator == nullptr)
-	{
-		LOG_ERROR("Player update skipped because the physics system or allocator is unavailable.");
-		return;
-	}
 
 	character.ExtendedUpdate(
 		deltaTime,
@@ -176,17 +182,37 @@ void PlayerController::SyncCamera(Camera& camera) const
 	camera.SetPosition(eyePosition);
 }
 
-void PlayerController::SetPosition(const DirectX::XMFLOAT3& position)
+bool PlayerController::SetPosition(const DirectX::XMFLOAT3& position)
 {
+	if (m_impl == nullptr || m_impl->character == nullptr)
+	{
+		LOG_ERROR("Player position was not set because the character is unavailable.");
+		return false;
+	}
+	if (!std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z))
+	{
+		LOG_ERROR("Player position was not set because it contains a non-finite value.");
+		return false;
+	}
+
+	JPH::PhysicsSystem* system = m_impl->physicsWorld.GetPhysicsSystem();
+	JPH::TempAllocator* allocator = m_impl->physicsWorld.GetTempAllocator();
+	if (system == nullptr || allocator == nullptr)
+	{
+		LOG_ERROR("Player position was not set because the physics system or allocator is unavailable.");
+		return false;
+	}
+
 	m_impl->character->SetPosition(JPH::RVec3(position.x, position.y, position.z));
 	m_impl->character->SetLinearVelocity(JPH::Vec3::sZero());
 	m_verticalVelocity = 0.0f;
 	m_impl->character->RefreshContacts(
-		m_impl->physicsWorld.GetPhysicsSystem()->GetDefaultBroadPhaseLayerFilter(JPH::ObjectLayer(1)),
-		m_impl->physicsWorld.GetPhysicsSystem()->GetDefaultLayerFilter(JPH::ObjectLayer(1)),
+		system->GetDefaultBroadPhaseLayerFilter(JPH::ObjectLayer(1)),
+		system->GetDefaultLayerFilter(JPH::ObjectLayer(1)),
 		JPH::BodyFilter{},
 		JPH::ShapeFilter{},
-		*m_impl->physicsWorld.GetTempAllocator());
+		*allocator);
+	return true;
 }
 
 DirectX::XMFLOAT3 PlayerController::GetPosition() const

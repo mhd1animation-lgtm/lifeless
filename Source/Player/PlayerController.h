@@ -40,7 +40,7 @@ public:
 
 	void Update(float deltaTime, Camera& camera, bool forward, bool backward, bool left, bool right, bool sprint, bool jump);
 	void SyncCamera(Camera& camera) const;
-	void SetPosition(const DirectX::XMFLOAT3& position);
+	bool SetPosition(const DirectX::XMFLOAT3& position);
 	DirectX::XMFLOAT3 GetPosition() const;
 	bool IsGrounded() const noexcept;
 	JPH::CharacterBase::EGroundState GetGroundState() const noexcept;

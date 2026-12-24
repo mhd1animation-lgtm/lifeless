@@ -410,7 +410,6 @@ int main()
 				continue;
 			}
 
-			const ControlMode previousControlMode = controlMode;
 			DebugUI::BeginFrame(
 				camera,
 				scene,
@@ -428,21 +427,6 @@ int main()
 				baseColorTextureCount,
 				normalTextureCount,
 				metallicRoughnessTextureCount);
-			if (controlMode != previousControlMode)
-			{
-				if (controlMode == ControlMode::FPS)
-				{
-					const DirectX::XMFLOAT3& cameraPosition = camera.GetPosition();
-					const float playerHeight = std::max(cameraPosition.y - playerController.GetSettings().eyeHeight, 0.1f);
-					playerController.SetPosition({ cameraPosition.x, playerHeight, cameraPosition.z });
-					playerController.SyncCamera(camera);
-					LOG_INFO("Switched control mode to FPS");
-				}
-				else
-				{
-					LOG_INFO("Switched control mode to Free Fly");
-				}
-			}
 			const bool allowMouseLook = input.IsKeyDown(VK_RBUTTON) && !ImGui::GetIO().WantCaptureMouse;
 			if (cursorLocked != allowMouseLook)
 			{

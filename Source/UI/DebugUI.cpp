@@ -12,7 +12,11 @@
 #include <imgui_impl_dx11.h>
 #include <imgui_impl_win32.h>
 
+#include <algorithm>
+#include <cfloat>
+#include <cmath>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -23,40 +27,130 @@ namespace
 	bool g_win32Initialized = false;
 	bool g_dx11Initialized = false;
 	std::size_t g_selectedEntityIndex = 0;
+	bool g_showAllLogs = true;
 	bool g_showInfoLogs = true;
 	bool g_showSuccessLogs = true;
 	bool g_showWarnLogs = true;
 	bool g_showErrorLogs = true;
 	bool g_showDebugLogs = true;
 	bool g_autoScrollLogs = true;
+	char g_entitySearch[128]{};
+	char g_logSearch[256]{};
+
+	bool SetControlMode(Camera& camera, PlayerController& playerController, ControlMode& controlMode, ControlMode requestedMode)
+	{
+		if (controlMode == requestedMode)
+		{
+			return true;
+		}
+
+		if (requestedMode == ControlMode::FPS)
+		{
+			const DirectX::XMFLOAT3& cameraPosition = camera.GetPosition();
+			const float playerHeight = cameraPosition.y - playerController.GetSettings().eyeHeight;
+			if (!std::isfinite(cameraPosition.x) || !std::isfinite(cameraPosition.y)
+				|| !std::isfinite(cameraPosition.z) || !std::isfinite(playerHeight))
+			{
+				LOG_ERROR("Cannot switch to FPS mode because the camera position is not finite.");
+				return false;
+			}
+
+			if (!playerController.SetPosition({ cameraPosition.x, std::max(playerHeight, 0.1f), cameraPosition.z }))
+			{
+				return false;
+			}
+			playerController.SyncCamera(camera);
+		}
+
+		controlMode = requestedMode;
+		LOG_INFO("Switched control mode to {}", requestedMode == ControlMode::FPS ? "FPS" : "Free Fly");
+		return true;
+	}
 
 	void ApplyPetroleumBlueStyle()
 	{
 		ImGui::StyleColorsDark();
 		ImGuiStyle& style = ImGui::GetStyle();
-		style.WindowRounding = 6.0f;
+		style.WindowRounding = 0.0f;
+		style.ChildRounding = 3.0f;
 		style.FrameRounding = 4.0f;
 		style.GrabRounding = 4.0f;
 		style.ScrollbarRounding = 4.0f;
+		style.WindowPadding = ImVec2(10.0f, 8.0f);
+		style.FramePadding = ImVec2(7.0f, 4.0f);
+		style.ItemSpacing = ImVec2(8.0f, 6.0f);
+		style.ItemInnerSpacing = ImVec2(6.0f, 4.0f);
+		style.WindowBorderSize = 1.0f;
+		style.FrameBorderSize = 0.0f;
 
 		ImVec4* colors = style.Colors;
-		colors[ImGuiCol_WindowBg] = ImVec4(0.035f, 0.075f, 0.105f, 0.96f);
-		colors[ImGuiCol_ChildBg] = ImVec4(0.045f, 0.090f, 0.125f, 1.0f);
-		colors[ImGuiCol_Border] = ImVec4(0.16f, 0.30f, 0.36f, 0.65f);
-		colors[ImGuiCol_FrameBg] = ImVec4(0.075f, 0.15f, 0.19f, 1.0f);
-		colors[ImGuiCol_FrameBgHovered] = ImVec4(0.10f, 0.25f, 0.30f, 1.0f);
-		colors[ImGuiCol_FrameBgActive] = ImVec4(0.11f, 0.32f, 0.38f, 1.0f);
-		colors[ImGuiCol_TitleBg] = ImVec4(0.035f, 0.075f, 0.105f, 1.0f);
-		colors[ImGuiCol_TitleBgActive] = ImVec4(0.055f, 0.14f, 0.18f, 1.0f);
-		colors[ImGuiCol_Header] = ImVec4(0.08f, 0.22f, 0.27f, 1.0f);
-		colors[ImGuiCol_HeaderHovered] = ImVec4(0.10f, 0.31f, 0.37f, 1.0f);
-		colors[ImGuiCol_HeaderActive] = ImVec4(0.12f, 0.38f, 0.44f, 1.0f);
-		colors[ImGuiCol_Button] = ImVec4(0.08f, 0.22f, 0.27f, 1.0f);
-		colors[ImGuiCol_ButtonHovered] = ImVec4(0.10f, 0.31f, 0.37f, 1.0f);
-		colors[ImGuiCol_ButtonActive] = ImVec4(0.12f, 0.38f, 0.44f, 1.0f);
-		colors[ImGuiCol_CheckMark] = ImVec4(0.30f, 0.78f, 0.78f, 1.0f);
-		colors[ImGuiCol_SliderGrab] = ImVec4(0.20f, 0.58f, 0.62f, 1.0f);
-		colors[ImGuiCol_SliderGrabActive] = ImVec4(0.30f, 0.78f, 0.78f, 1.0f);
+		colors[ImGuiCol_Text] = ImVec4(0.83f, 0.88f, 0.93f, 1.0f);
+		colors[ImGuiCol_TextDisabled] = ImVec4(0.43f, 0.52f, 0.60f, 1.0f);
+		colors[ImGuiCol_WindowBg] = ImVec4(0.055f, 0.090f, 0.135f, 1.0f);
+		colors[ImGuiCol_ChildBg] = ImVec4(0.045f, 0.075f, 0.115f, 1.0f);
+		colors[ImGuiCol_Border] = ImVec4(0.14f, 0.22f, 0.30f, 0.8f);
+		colors[ImGuiCol_FrameBg] = ImVec4(0.085f, 0.13f, 0.19f, 1.0f);
+		colors[ImGuiCol_FrameBgHovered] = ImVec4(0.10f, 0.22f, 0.29f, 1.0f);
+		colors[ImGuiCol_FrameBgActive] = ImVec4(0.11f, 0.29f, 0.35f, 1.0f);
+		colors[ImGuiCol_TitleBg] = ImVec4(0.045f, 0.075f, 0.115f, 1.0f);
+		colors[ImGuiCol_TitleBgActive] = ImVec4(0.055f, 0.105f, 0.15f, 1.0f);
+		colors[ImGuiCol_Header] = ImVec4(0.085f, 0.19f, 0.25f, 1.0f);
+		colors[ImGuiCol_HeaderHovered] = ImVec4(0.10f, 0.27f, 0.33f, 1.0f);
+		colors[ImGuiCol_HeaderActive] = ImVec4(0.11f, 0.32f, 0.39f, 1.0f);
+		colors[ImGuiCol_Button] = ImVec4(0.075f, 0.18f, 0.24f, 1.0f);
+		colors[ImGuiCol_ButtonHovered] = ImVec4(0.09f, 0.27f, 0.33f, 1.0f);
+		colors[ImGuiCol_ButtonActive] = ImVec4(0.10f, 0.33f, 0.39f, 1.0f);
+		colors[ImGuiCol_CheckMark] = ImVec4(0.28f, 0.72f, 0.75f, 1.0f);
+		colors[ImGuiCol_SliderGrab] = ImVec4(0.19f, 0.53f, 0.58f, 1.0f);
+		colors[ImGuiCol_SliderGrabActive] = ImVec4(0.28f, 0.72f, 0.75f, 1.0f);
+		colors[ImGuiCol_Separator] = ImVec4(0.16f, 0.25f, 0.33f, 1.0f);
+	}
+
+	void DrawVectorControl(const char* label, float& x, float& y, float& z, float speed, const char* format, float minValue, float maxValue)
+	{
+		ImGui::TextUnformatted(label);
+		float* values[] = { &x, &y, &z };
+		const char* axisNames[] = { "X", "Y", "Z" };
+		const ImVec4 axisColors[] = {
+			ImVec4(0.90f, 0.35f, 0.36f, 1.0f),
+			ImVec4(0.35f, 0.78f, 0.48f, 1.0f),
+			ImVec4(0.38f, 0.62f, 0.94f, 1.0f)
+		};
+
+		if (ImGui::BeginTable(label, 3, ImGuiTableFlags_SizingStretchSame))
+		{
+			for (int axis = 0; axis < 3; ++axis)
+			{
+				ImGui::TableNextColumn();
+				ImGui::PushID(axis);
+				ImGui::TextColored(axisColors[axis], "%s", axisNames[axis]);
+				ImGui::SameLine(0.0f, 4.0f);
+				ImGui::SetNextItemWidth(-FLT_MIN);
+				ImGui::DragFloat("##value", values[axis], speed, minValue, maxValue, format);
+				ImGui::PopID();
+			}
+			ImGui::EndTable();
+		}
+	}
+
+	void ResetDynamicEntities(Scene& scene, PhysicsWorld& physicsWorld)
+	{
+		std::size_t physicsIndex = 0;
+		for (Entity& entity : scene.GetEntities())
+		{
+			if (!entity.hasPhysics || entity.isStatic)
+			{
+				continue;
+			}
+
+			entity.transform.position.y = 2.0f + static_cast<float>(physicsIndex) * 1.5f;
+			entity.transform.rotation = { 0.0f, 0.0f, 0.0f };
+			physicsWorld.SetBodyTransform(
+				entity.physicsBodyId,
+				entity.GetPhysicsBodyPosition(),
+				entity.transform.rotation);
+			++physicsIndex;
+		}
 	}
 }
 
@@ -137,268 +231,348 @@ namespace DebugUI
 		ImGui_ImplWin32_NewFrame();
 		ImGui::NewFrame();
 
-		ImGui::SetNextWindowPos(ImVec2(16.0f, 16.0f), ImGuiCond_FirstUseEver);
-		ImGui::SetNextWindowSize(ImVec2(360.0f, 470.0f), ImGuiCond_FirstUseEver);
-		ImGui::Begin("Engine Debug");
-		ImGui::Text("FPS: %.1f", fps);
-		ImGui::Text("Frame time: %.3f ms", frameTimeMilliseconds);
-		ImGui::Separator();
-
-		float moveSpeed = camera.GetMoveSpeed();
-		if (ImGui::SliderFloat("Camera move speed", &moveSpeed, 0.1f, 20.0f, "%.1f m/s"))
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		const ImVec2 origin = viewport->Pos;
+		const ImVec2 viewportSize = viewport->Size;
+		const float toolbarHeight = 38.0f;
+		const float consoleHeight = std::min(viewportSize.y, std::min(180.0f, std::max(120.0f, viewportSize.y * 0.25f)));
+		const float leftWidth = std::min(220.0f, viewportSize.x * 0.24f);
+		const float rightWidth = std::min(300.0f, viewportSize.x * 0.30f);
+		const float panelHeight = std::max(0.0f, viewportSize.y - toolbarHeight - consoleHeight);
+		const ImGuiWindowFlags panelFlags = ImGuiWindowFlags_NoTitleBar
+			| ImGuiWindowFlags_NoResize
+			| ImGuiWindowFlags_NoMove
+			| ImGuiWindowFlags_NoCollapse
+			| ImGuiWindowFlags_NoSavedSettings
+			| ImGuiWindowFlags_NoBringToFrontOnFocus;
+		const auto beginPanel = [panelFlags](const char* name, ImVec2 position, ImVec2 size)
 		{
-			camera.SetMoveSpeed(moveSpeed);
+			ImGui::SetNextWindowPos(position);
+			ImGui::SetNextWindowSize(size);
+			ImGui::Begin(name, nullptr, panelFlags);
+		};
+
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 3.0f));
+		beginPanel("##EditorToolbar", origin, ImVec2(viewportSize.x, toolbarHeight));
+		ImGui::TextColored(ImVec4(0.40f, 0.78f, 0.82f, 1.0f), "lifeless Engine");
+		ImGui::SameLine(0.0f, 18.0f);
+		const bool freeFlyButtonActive = controlMode == ControlMode::FreeFly;
+		if (freeFlyButtonActive)
+		{
+			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.10f, 0.32f, 0.38f, 1.0f));
+		}
+		if (ImGui::Button("Free Fly"))
+		{
+			SetControlMode(camera, playerController, controlMode, ControlMode::FreeFly);
+		}
+		if (freeFlyButtonActive)
+		{
+			ImGui::PopStyleColor();
+		}
+		ImGui::SameLine();
+		const bool fpsButtonActive = controlMode == ControlMode::FPS;
+		if (fpsButtonActive)
+		{
+			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.10f, 0.32f, 0.38f, 1.0f));
+		}
+		if (ImGui::Button("FPS Mode"))
+		{
+			SetControlMode(camera, playerController, controlMode, ControlMode::FPS);
+		}
+		if (fpsButtonActive)
+		{
+			ImGui::PopStyleColor();
+		}
+		ImGui::SameLine(0.0f, 12.0f);
+		ImGui::Checkbox("Simulate Physics", &physicsSettings.simulatePhysics);
+		ImGui::SameLine();
+		if (ImGui::Button("Drop / Reset Entities"))
+		{
+			ResetDynamicEntities(scene, physicsWorld);
+		}
+		ImGui::SameLine();
+		const float badgeStart = ImGui::GetWindowWidth() - 330.0f;
+		if (badgeStart > ImGui::GetCursorPosX() + 12.0f)
+		{
+			ImGui::SetCursorPosX(badgeStart);
+		}
+		ImGui::Text("FPS: %.0f", fps);
+		ImGui::SameLine(0.0f, 14.0f);
+		ImGui::Text("Frame Time: %.2f ms", frameTimeMilliseconds);
+		ImGui::SameLine(0.0f, 14.0f);
+		ImGui::TextDisabled("D3D11 x64");
+		ImGui::End();
+		ImGui::PopStyleVar();
+
+		beginPanel("Console / Log", ImVec2(origin.x, origin.y + viewportSize.y - consoleHeight), ImVec2(viewportSize.x, consoleHeight));
+		if (ImGui::Checkbox("All", &g_showAllLogs))
+		{
+			g_showInfoLogs = g_showSuccessLogs = g_showWarnLogs = g_showErrorLogs = g_showDebugLogs = g_showAllLogs;
+		}
+		ImGui::SameLine();
+		ImGui::Checkbox("Info", &g_showInfoLogs);
+		ImGui::SameLine();
+		ImGui::Checkbox("Success", &g_showSuccessLogs);
+		ImGui::SameLine();
+		ImGui::Checkbox("Warn", &g_showWarnLogs);
+		ImGui::SameLine();
+		ImGui::Checkbox("Error", &g_showErrorLogs);
+		ImGui::SameLine();
+		ImGui::Checkbox("Debug", &g_showDebugLogs);
+		g_showAllLogs = g_showInfoLogs && g_showSuccessLogs && g_showWarnLogs && g_showErrorLogs && g_showDebugLogs;
+		ImGui::SameLine(0.0f, 8.0f);
+		if (ImGui::Button("Clear"))
+		{
+			Logger::Clear();
+		}
+		ImGui::SameLine(0.0f, 10.0f);
+		ImGui::TextUnformatted("Search");
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(150.0f);
+		ImGui::InputText("##LogSearch", g_logSearch, sizeof(g_logSearch));
+		ImGui::SameLine();
+		ImGui::Checkbox("Auto-scroll", &g_autoScrollLogs);
+
+		if (ImGui::BeginChild("LogEntries", ImVec2(0.0f, 0.0f), true))
+		{
+			const bool wasAtBottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
+			bool hasVisibleEntries = false;
+			for (const LogEntry& entry : Logger::GetEntries())
+			{
+				ImVec4 color;
+				const char* levelName;
+				bool showEntry = false;
+				switch (entry.level)
+				{
+				case LogLevel::Info:
+					showEntry = g_showInfoLogs;
+					color = ImVec4(0.83f, 0.88f, 0.93f, 1.0f);
+					levelName = "INFO";
+					break;
+				case LogLevel::Success:
+					showEntry = g_showSuccessLogs;
+					color = ImVec4(0.30f, 0.82f, 0.48f, 1.0f);
+					levelName = "SUCCESS";
+					break;
+				case LogLevel::Warn:
+					showEntry = g_showWarnLogs;
+					color = ImVec4(0.96f, 0.76f, 0.25f, 1.0f);
+					levelName = "WARN";
+					break;
+				case LogLevel::Error:
+					showEntry = g_showErrorLogs;
+					color = ImVec4(0.96f, 0.34f, 0.36f, 1.0f);
+					levelName = "ERROR";
+					break;
+				case LogLevel::Debug:
+					showEntry = g_showDebugLogs;
+					color = ImVec4(0.32f, 0.76f, 0.86f, 1.0f);
+					levelName = "DEBUG";
+					break;
+				default:
+					continue;
+				}
+				if (!showEntry || (g_logSearch[0] != '\0' && entry.message.find(g_logSearch) == std::string::npos))
+				{
+					continue;
+				}
+
+				hasVisibleEntries = true;
+				ImGui::PushStyleColor(ImGuiCol_Text, color);
+				ImGui::Text("[%s] [%s] %s", entry.timestamp.c_str(), levelName, entry.message.c_str());
+				ImGui::PopStyleColor();
+			}
+			if (!hasVisibleEntries)
+			{
+				ImGui::TextDisabled("No log entries match the current filters.");
+			}
+			if (g_autoScrollLogs && wasAtBottom)
+			{
+				ImGui::SetScrollHereY(1.0f);
+			}
+		}
+		ImGui::EndChild();
+		ImGui::End();
+
+		std::vector<Entity>& entities = scene.GetEntities();
+		if (g_selectedEntityIndex >= entities.size())
+		{
+			g_selectedEntityIndex = entities.empty() ? 0 : entities.size() - 1;
 		}
 
-		ImGui::SliderFloat("Fallback cube rotation speed", &sceneSettings.cubeRotationSpeed, 0.0f, 4.0f, "%.2f rad/s");
-		ImGui::ColorEdit4("Clear/background color", sceneSettings.clearColor);
-		ImGui::Separator();
-		if (ImGui::CollapsingHeader("Console / Log"))
+		beginPanel("Scene Hierarchy", ImVec2(origin.x, origin.y + toolbarHeight), ImVec2(leftWidth, panelHeight));
+		ImGui::TextUnformatted("Scene Hierarchy");
+		ImGui::SetNextItemWidth(-FLT_MIN);
+		ImGui::InputTextWithHint("##EntitySearch", "Search entities...", g_entitySearch, sizeof(g_entitySearch));
+		if (ImGui::BeginChild("SceneEntityList", ImVec2(0.0f, -80.0f), true))
 		{
-			ImGui::Checkbox("Info", &g_showInfoLogs);
-			ImGui::SameLine();
-			ImGui::Checkbox("Success", &g_showSuccessLogs);
-			ImGui::SameLine();
-			ImGui::Checkbox("Warn", &g_showWarnLogs);
-			ImGui::SameLine();
-			ImGui::Checkbox("Error", &g_showErrorLogs);
-			ImGui::SameLine();
-			ImGui::Checkbox("Debug", &g_showDebugLogs);
-			if (ImGui::Button("Clear"))
+			bool hasFilteredEntities = false;
+			for (std::size_t index = 0; index < entities.size(); ++index)
 			{
-				Logger::Clear();
+				if (g_entitySearch[0] != '\0' && entities[index].name.find(g_entitySearch) == std::string::npos)
+				{
+					continue;
+				}
+				hasFilteredEntities = true;
+				ImGui::PushID(static_cast<int>(index));
+				ImGui::Checkbox("##visible", &entities[index].visible);
+				ImGui::SameLine(0.0f, 5.0f);
+				if (ImGui::Selectable(entities[index].name.c_str(), g_selectedEntityIndex == index))
+				{
+					g_selectedEntityIndex = index;
+				}
+				ImGui::PopID();
 			}
-			ImGui::SameLine();
-			ImGui::Checkbox("Auto-scroll", &g_autoScrollLogs);
-
-			if (ImGui::BeginChild("LogEntries", ImVec2(0.0f, 150.0f), true))
+			if (!hasFilteredEntities)
 			{
-				const bool wasAtBottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
-				bool hasVisibleEntries = false;
-				for (const LogEntry& entry : Logger::GetEntries())
-				{
-					ImVec4 color;
-					const char* levelName;
-					switch (entry.level)
-					{
-					case LogLevel::Info:
-						if (!g_showInfoLogs)
-						{
-							continue;
-						}
-						color = ImVec4(0.85f, 0.88f, 0.92f, 1.0f);
-						levelName = "INFO";
-						break;
-					case LogLevel::Success:
-						if (!g_showSuccessLogs)
-						{
-							continue;
-						}
-						color = ImVec4(0.28f, 0.86f, 0.45f, 1.0f);
-						levelName = "SUCCESS";
-						break;
-					case LogLevel::Warn:
-						if (!g_showWarnLogs)
-						{
-							continue;
-						}
-						color = ImVec4(0.98f, 0.80f, 0.20f, 1.0f);
-						levelName = "WARN";
-						break;
-					case LogLevel::Error:
-						if (!g_showErrorLogs)
-						{
-							continue;
-						}
-						color = ImVec4(0.98f, 0.30f, 0.30f, 1.0f);
-						levelName = "ERROR";
-						break;
-					case LogLevel::Debug:
-						if (!g_showDebugLogs)
-						{
-							continue;
-						}
-						color = ImVec4(0.25f, 0.82f, 0.90f, 1.0f);
-						levelName = "DEBUG";
-						break;
-					default:
-						continue;
-					}
-
-					hasVisibleEntries = true;
-					ImGui::PushStyleColor(ImGuiCol_Text, color);
-					ImGui::Text("[%s] [%s] %s", entry.timestamp.c_str(), levelName, entry.message.c_str());
-					ImGui::PopStyleColor();
-				}
-				if (!hasVisibleEntries)
-				{
-					ImGui::TextDisabled("No log entries.");
-				}
-				if (g_autoScrollLogs && wasAtBottom)
-				{
-					ImGui::SetScrollHereY(1.0f);
-				}
+				ImGui::TextDisabled(entities.empty() ? "No entities in scene." : "No matching entities.");
 			}
-			ImGui::EndChild();
 		}
-		if (ImGui::CollapsingHeader("Scene Hierarchy", ImGuiTreeNodeFlags_DefaultOpen))
+		ImGui::EndChild();
+		if (!entities.empty())
 		{
-			std::vector<Entity>& entities = scene.GetEntities();
-			if (g_selectedEntityIndex >= entities.size())
+			if (ImGui::Button("Duplicate Selected", ImVec2(-FLT_MIN, 0.0f)))
 			{
-				g_selectedEntityIndex = 0;
+				Entity duplicate = entities[g_selectedEntityIndex];
+				duplicate.name += " Copy";
+				duplicate.hasPhysics = false;
+				duplicate.isStatic = false;
+				duplicate.physicsBodyId = 0xFFFFFFFFu;
+				scene.AddEntity(std::move(duplicate));
+				g_selectedEntityIndex = entities.size() - 1;
 			}
+		}
+		if (ImGui::Button("+ Add Entity", ImVec2(-FLT_MIN, 0.0f)))
+		{
+			Entity entity;
+			entity.name = "Entity " + std::to_string(entities.size() + 1);
+			scene.AddEntity(std::move(entity));
+			g_selectedEntityIndex = entities.size() - 1;
+		}
+		ImGui::End();
 
-			if (ImGui::BeginChild("SceneEntityList", ImVec2(0.0f, 100.0f), true))
+		beginPanel("Inspector", ImVec2(origin.x + viewportSize.x - rightWidth, origin.y + toolbarHeight), ImVec2(rightWidth, panelHeight));
+		if (entities.empty())
+		{
+			ImGui::TextUnformatted("Inspector");
+			ImGui::TextDisabled("Select or add an entity to inspect it.");
+		}
+		else
+		{
+			Entity& selectedEntity = entities[g_selectedEntityIndex];
+			ImGui::TextColored(ImVec4(0.45f, 0.78f, 0.82f, 1.0f), "%s", selectedEntity.name.c_str());
+			ImGui::Separator();
+
+			if (ImGui::CollapsingHeader("Transform", ImGuiTreeNodeFlags_DefaultOpen))
 			{
-				for (std::size_t index = 0; index < entities.size(); ++index)
+				const DirectX::XMFLOAT3 previousPosition = selectedEntity.transform.position;
+				const DirectX::XMFLOAT3 previousRotation = selectedEntity.transform.rotation;
+				DrawVectorControl("Position", selectedEntity.transform.position.x, selectedEntity.transform.position.y, selectedEntity.transform.position.z, 0.1f, "%.2f", 0.0f, 0.0f);
+				DrawVectorControl("Rotation (deg)", selectedEntity.transform.rotation.x, selectedEntity.transform.rotation.y, selectedEntity.transform.rotation.z, 0.5f, "%.1f", 0.0f, 0.0f);
+				DrawVectorControl("Scale", selectedEntity.transform.scale.x, selectedEntity.transform.scale.y, selectedEntity.transform.scale.z, 0.05f, "%.2f", 0.0f, 0.0f);
+				const bool transformChanged = previousPosition.x != selectedEntity.transform.position.x
+					|| previousPosition.y != selectedEntity.transform.position.y
+					|| previousPosition.z != selectedEntity.transform.position.z
+					|| previousRotation.x != selectedEntity.transform.rotation.x
+					|| previousRotation.y != selectedEntity.transform.rotation.y
+					|| previousRotation.z != selectedEntity.transform.rotation.z;
+				if (selectedEntity.hasPhysics && !selectedEntity.isStatic && transformChanged)
 				{
-					ImGui::PushID(static_cast<int>(index));
-					if (ImGui::Selectable(entities[index].name.c_str(), g_selectedEntityIndex == index))
-					{
-						g_selectedEntityIndex = index;
-					}
-					ImGui::PopID();
+					physicsWorld.SetBodyTransform(
+						selectedEntity.physicsBodyId,
+						selectedEntity.GetPhysicsBodyPosition(),
+						selectedEntity.transform.rotation);
 				}
 			}
-			ImGui::EndChild();
 
-			if (!entities.empty())
+			if (ImGui::CollapsingHeader("Physics", ImGuiTreeNodeFlags_DefaultOpen))
 			{
-				Entity& selectedEntity = entities[g_selectedEntityIndex];
 				ImGui::Checkbox("Visible", &selectedEntity.visible);
 				ImGui::Checkbox("Cast Shadows", &selectedEntity.castShadows);
 				ImGui::Text("Has Physics: %s", selectedEntity.hasPhysics ? "Yes" : "No");
 				ImGui::Text("Is Static: %s", selectedEntity.isStatic ? "Yes" : "No");
-				ImGui::DragFloat3("Collider Half Extents", &selectedEntity.colliderHalfExtents.x, 0.05f, 0.05f, 100.0f);
-				const bool colliderOffsetChanged = ImGui::DragFloat3("Collider Offset", &selectedEntity.colliderOffset.x, 0.05f);
-
-				DirectX::XMFLOAT3 previousPosition = selectedEntity.transform.position;
-				ImGui::DragFloat3("Position", &selectedEntity.transform.position.x, 0.1f);
+				DrawVectorControl("Collider Half Extents", selectedEntity.colliderHalfExtents.x, selectedEntity.colliderHalfExtents.y, selectedEntity.colliderHalfExtents.z, 0.05f, "%.2f", 0.05f, 100.0f);
+				const DirectX::XMFLOAT3 previousColliderOffset = selectedEntity.colliderOffset;
+				DrawVectorControl("Collider Offset", selectedEntity.colliderOffset.x, selectedEntity.colliderOffset.y, selectedEntity.colliderOffset.z, 0.05f, "%.2f", 0.0f, 0.0f);
 				if (selectedEntity.hasPhysics && !selectedEntity.isStatic
-					&& (previousPosition.x != selectedEntity.transform.position.x
-						|| previousPosition.y != selectedEntity.transform.position.y
-						|| previousPosition.z != selectedEntity.transform.position.z))
+					&& (previousColliderOffset.x != selectedEntity.colliderOffset.x
+						|| previousColliderOffset.y != selectedEntity.colliderOffset.y
+						|| previousColliderOffset.z != selectedEntity.colliderOffset.z))
 				{
 					physicsWorld.SetBodyTransform(
 						selectedEntity.physicsBodyId,
 						selectedEntity.GetPhysicsBodyPosition(),
 						selectedEntity.transform.rotation);
 				}
-				if (selectedEntity.hasPhysics && !selectedEntity.isStatic && colliderOffsetChanged)
+				if (ImGui::Button("Impulse Selected Up"))
 				{
-					physicsWorld.SetBodyTransform(
-						selectedEntity.physicsBodyId,
-						selectedEntity.GetPhysicsBodyPosition(),
-						selectedEntity.transform.rotation);
-				}
-				DirectX::XMFLOAT3 previousRotation = selectedEntity.transform.rotation;
-				ImGui::DragFloat3("Rotation (deg)", &selectedEntity.transform.rotation.x, 0.5f);
-				if (selectedEntity.hasPhysics && !selectedEntity.isStatic
-					&& (previousRotation.x != selectedEntity.transform.rotation.x
-						|| previousRotation.y != selectedEntity.transform.rotation.y
-						|| previousRotation.z != selectedEntity.transform.rotation.z))
-				{
-					physicsWorld.SetBodyTransform(
-						selectedEntity.physicsBodyId,
-						selectedEntity.GetPhysicsBodyPosition(),
-						selectedEntity.transform.rotation);
-				}
-				ImGui::DragFloat3("Scale", &selectedEntity.transform.scale.x, 0.05f);
-				if (ImGui::Button("Duplicate Selected"))
-				{
-					Entity duplicate = selectedEntity;
-					duplicate.name += " Copy";
-					duplicate.hasPhysics = false;
-					duplicate.isStatic = false;
-					duplicate.physicsBodyId = 0xFFFFFFFFu;
-					scene.AddEntity(std::move(duplicate));
-					g_selectedEntityIndex = entities.size() - 1;
-				}
-			}
-		}
-		ImGui::Separator();
-		if (ImGui::CollapsingHeader("Physics", ImGuiTreeNodeFlags_DefaultOpen))
-		{
-			ImGui::Checkbox("Simulate Physics", &physicsSettings.simulatePhysics);
-			if (ImGui::Button("Drop / Reset Entities"))
-			{
-				std::vector<Entity>& entities = scene.GetEntities();
-				std::size_t physicsIndex = 0;
-				for (Entity& entity : entities)
-				{
-					if (!entity.hasPhysics || entity.isStatic)
+					if (selectedEntity.hasPhysics && !selectedEntity.isStatic)
 					{
-						continue;
+						physicsWorld.AddImpulse(selectedEntity.physicsBodyId, { 0.0f, 5.0f, 0.0f });
 					}
-
-					entity.transform.position.y = 2.0f + static_cast<float>(physicsIndex) * 1.5f;
-					entity.transform.rotation = { 0.0f, 0.0f, 0.0f };
-					physicsWorld.SetBodyTransform(
-						entity.physicsBodyId,
-						entity.GetPhysicsBodyPosition(),
-						entity.transform.rotation);
-					++physicsIndex;
-				}
-			}
-			if (ImGui::Button("Impulse Selected Up") && g_selectedEntityIndex < scene.GetEntities().size())
-			{
-				Entity& selectedEntity = scene.GetEntities()[g_selectedEntityIndex];
-				if (selectedEntity.hasPhysics && !selectedEntity.isStatic)
-				{
-					physicsWorld.AddImpulse(selectedEntity.physicsBodyId, { 0.0f, 5.0f, 0.0f });
 				}
 			}
 		}
-		ImGui::Separator();
+
 		if (ImGui::CollapsingHeader("Player Controller", ImGuiTreeNodeFlags_DefaultOpen))
 		{
 			if (ImGui::RadioButton("Free Fly", controlMode == ControlMode::FreeFly))
 			{
-				controlMode = ControlMode::FreeFly;
+				SetControlMode(camera, playerController, controlMode, ControlMode::FreeFly);
 			}
 			ImGui::SameLine();
 			if (ImGui::RadioButton("FPS Mode", controlMode == ControlMode::FPS))
 			{
-				controlMode = ControlMode::FPS;
+				SetControlMode(camera, playerController, controlMode, ControlMode::FPS);
 			}
-
 			PlayerController::Settings& settings = playerController.GetSettings();
-			ImGui::DragFloat("Walk Speed", &settings.walkSpeed, 0.1f, 0.0f, 20.0f, "%.1f m/s");
-			ImGui::DragFloat("Sprint Speed", &settings.sprintSpeed, 0.1f, 0.0f, 30.0f, "%.1f m/s");
-			ImGui::DragFloat("Jump Velocity", &settings.jumpVelocity, 0.1f, 0.0f, 20.0f, "%.1f m/s");
-			ImGui::DragFloat("Gravity", &settings.gravity, 0.1f, -50.0f, 0.0f, "%.1f m/s^2");
-			ImGui::DragFloat("Eye Height", &settings.eyeHeight, 0.01f, 0.5f, 2.5f, "%.2f m");
+			ImGui::SliderFloat("Walk Speed", &settings.walkSpeed, 0.0f, 20.0f, "%.1f m/s");
+			ImGui::SliderFloat("Sprint Speed", &settings.sprintSpeed, 0.0f, 30.0f, "%.1f m/s");
+			ImGui::SliderFloat("Jump Velocity", &settings.jumpVelocity, 0.0f, 20.0f, "%.1f m/s");
+			ImGui::SliderFloat("Gravity", &settings.gravity, -50.0f, 0.0f, "%.1f m/s^2");
+			ImGui::SliderFloat("Eye Height", &settings.eyeHeight, 0.5f, 2.5f, "%.2f m");
 			if (ImGui::Button("Reset Position"))
 			{
 				playerController.SetPosition({ 0.0f, 1.0f, 5.0f });
 			}
-
 			const DirectX::XMFLOAT3 playerPosition = playerController.GetPosition();
 			ImGui::Text("Grounded: %s", playerController.IsGrounded() ? "Yes" : "No");
-			ImGui::Text("Position (X, Y, Z): %.2f, %.2f, %.2f", playerPosition.x, playerPosition.y, playerPosition.z);
 			ImGui::Text("Ground State: %s", JPH::CharacterBase::sToString(playerController.GetGroundState()));
+			ImGui::Text("Position: %.2f, %.2f, %.2f", playerPosition.x, playerPosition.y, playerPosition.z);
 		}
-		ImGui::Separator();
-		ImGui::TextUnformatted("PBR Lighting");
-		ImGui::SliderFloat3("Light direction", sceneSettings.lightDirection, -1.0f, 1.0f);
-		ImGui::ColorEdit3("Light color", sceneSettings.lightColor);
-		ImGui::SliderFloat("Light intensity", &sceneSettings.lightIntensity, 0.0f, 20.0f);
-		ImGui::SliderFloat("Ambient intensity", &sceneSettings.ambientIntensity, 0.0f, 2.0f);
-		ImGui::SliderFloat("IBL Intensity", &sceneSettings.iblIntensity, 0.0f, 2.0f);
-		ImGui::Checkbox("Enable Shadows", &sceneSettings.enableShadows);
-		ImGui::SliderFloat("Shadow Bias", &sceneSettings.shadowBias, 0.0001f, 0.02f, "%.4f");
-		ImGui::Checkbox("Enable Skybox", &sceneSettings.enableSkybox);
-		ImGui::Checkbox("Use Normal Map", &sceneSettings.useNormalMap);
-		ImGui::Separator();
-		ImGui::Text("Model: %s", modelStatus);
-		ImGui::Text("Meshes: %zu | Triangles: %zu", meshCount, triangleCount);
-		ImGui::Text("Base color textures: %zu", baseColorTextureCount);
-		ImGui::Text("Normal textures: %zu", normalTextureCount);
-		ImGui::Text("Metallic/roughness textures: %zu", metallicRoughnessTextureCount);
-		ImGui::Separator();
-		ImGui::TextDisabled("Mouse look: %s", cursorLocked ? "locked" : "unlocked");
-		ImGui::TextDisabled("Hold Right-Click to look around (WASD to move)");
+
+		if (ImGui::CollapsingHeader("Lighting & PBR", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			DrawVectorControl("Light direction", sceneSettings.lightDirection[0], sceneSettings.lightDirection[1], sceneSettings.lightDirection[2], 0.01f, "%.2f", -1.0f, 1.0f);
+			ImGui::ColorEdit3("Light color", sceneSettings.lightColor);
+			ImGui::SliderFloat("Light intensity", &sceneSettings.lightIntensity, 0.0f, 20.0f);
+			ImGui::SliderFloat("Ambient intensity", &sceneSettings.ambientIntensity, 0.0f, 2.0f);
+			ImGui::SliderFloat("IBL Intensity", &sceneSettings.iblIntensity, 0.0f, 2.0f);
+			ImGui::Checkbox("Enable Shadows", &sceneSettings.enableShadows);
+			ImGui::SliderFloat("Shadow Bias", &sceneSettings.shadowBias, 0.0001f, 0.02f, "%.4f");
+			ImGui::Checkbox("Enable Skybox", &sceneSettings.enableSkybox);
+			ImGui::Checkbox("Use Normal Map", &sceneSettings.useNormalMap);
+		}
+
+		if (ImGui::CollapsingHeader("Scene & Renderer"))
+		{
+			float moveSpeed = camera.GetMoveSpeed();
+			if (ImGui::SliderFloat("Camera Move Speed", &moveSpeed, 0.1f, 20.0f, "%.1f m/s"))
+			{
+				camera.SetMoveSpeed(moveSpeed);
+			}
+			ImGui::SliderFloat("Fallback Cube Rotation", &sceneSettings.cubeRotationSpeed, 0.0f, 4.0f, "%.2f rad/s");
+			ImGui::ColorEdit4("Clear / Background Color", sceneSettings.clearColor);
+			ImGui::Separator();
+			ImGui::Text("Model: %s", modelStatus);
+			ImGui::Text("Meshes: %zu | Triangles: %zu", meshCount, triangleCount);
+			ImGui::Text("Base color textures: %zu", baseColorTextureCount);
+			ImGui::Text("Normal textures: %zu", normalTextureCount);
+			ImGui::Text("Metallic/roughness textures: %zu", metallicRoughnessTextureCount);
+			ImGui::Separator();
+			ImGui::TextDisabled("Mouse look: %s", cursorLocked ? "locked" : "unlocked");
+			ImGui::TextDisabled("Hold Right-Click to look around (WASD to move)");
+		}
 		ImGui::End();
 	}
 
