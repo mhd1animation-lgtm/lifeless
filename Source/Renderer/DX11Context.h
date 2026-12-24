@@ -1,0 +1,34 @@
+#pragma once
+
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
+#include <d3d11.h>
+#include <dxgi.h>
+#include <wrl/client.h>
+
+#include <cstdint>
+
+class DX11Context final
+{
+public:
+	void Initialize(HWND hwnd, std::uint32_t width, std::uint32_t height);
+	void Resize(std::uint32_t width, std::uint32_t height);
+	void BeginFrame(float r, float g, float b, float a);
+	void EndFrame(bool vsync = true);
+
+private:
+	static void CheckHR(HRESULT result, const char* operation);
+	void CreateRenderTarget();
+
+	Microsoft::WRL::ComPtr<ID3D11Device> m_device;
+	Microsoft::WRL::ComPtr<ID3D11DeviceContext> m_deviceContext;
+	Microsoft::WRL::ComPtr<IDXGISwapChain> m_swapChain;
+	Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_renderTargetView;
+	std::uint32_t m_width = 0;
+	std::uint32_t m_height = 0;
+};
