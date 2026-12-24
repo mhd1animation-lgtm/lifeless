@@ -116,12 +116,19 @@ std::uint32_t Window::GetHeight() const noexcept
 
 LRESULT CALLBACK Window::WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
-	if (message == WM_RBUTTONDOWN || message == WM_RBUTTONUP)
+	Window* window = reinterpret_cast<Window*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+	if (window != nullptr)
 	{
-		Window* window = reinterpret_cast<Window*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-		if (window != nullptr)
+		if (message == WM_KEYDOWN || message == WM_KEYUP || message == WM_SYSKEYDOWN || message == WM_SYSKEYUP
+			|| message == WM_INPUT || message == WM_LBUTTONDOWN || message == WM_LBUTTONUP
+			|| message == WM_RBUTTONDOWN || message == WM_RBUTTONUP)
 		{
 			window->m_input.HandleMessage(message, wParam, lParam);
+		}
+		if (message == WM_KEYDOWN && wParam == VK_ESCAPE
+			&& (lParam & (1LL << 30)) == 0 && !window->m_input.IsCursorLocked())
+		{
+			PostMessageW(hwnd, WM_CLOSE, 0, 0);
 		}
 	}
 
@@ -129,8 +136,6 @@ LRESULT CALLBACK Window::WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPAR
 	{
 		return TRUE;
 	}
-
-	Window* window = reinterpret_cast<Window*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
 
 	if (message == WM_NCCREATE)
 	{
@@ -147,17 +152,6 @@ LRESULT CALLBACK Window::WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPAR
 			window->m_width = static_cast<std::uint32_t>(LOWORD(lParam));
 			window->m_height = static_cast<std::uint32_t>(HIWORD(lParam));
 			return 0;
-		case WM_KEYDOWN:
-		case WM_KEYUP:
-		case WM_SYSKEYDOWN:
-		case WM_SYSKEYUP:
-		case WM_INPUT:
-			window->m_input.HandleMessage(message, wParam, lParam);
-			if (message == WM_KEYDOWN && wParam == VK_ESCAPE)
-			{
-				PostMessageW(hwnd, WM_CLOSE, 0, 0);
-			}
-			break;
 		case WM_DESTROY:
 			PostQuitMessage(0);
 			return 0;

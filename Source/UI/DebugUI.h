@@ -9,6 +9,7 @@
 #include <Windows.h>
 
 #include <cstddef>
+#include <cstdint>
 
 class Camera;
 class DX11Context;
@@ -40,6 +41,12 @@ namespace DebugUI
 		bool simulatePhysics = true;
 	};
 
+	struct InteractionSettings final
+	{
+		float interactDistance = 15.0f;
+		float impulseStrength = 10.0f;
+	};
+
 	void Init(const Window& window, const DX11Context& graphics);
 	void Shutdown() noexcept;
 	void BeginFrame(
@@ -53,12 +60,17 @@ namespace DebugUI
 		float frameTimeMilliseconds,
 		SceneSettings& sceneSettings,
 		bool cursorLocked,
+		const char* targetName,
+		float targetDistance,
+		InteractionSettings& interactionSettings,
 		const char* modelStatus,
 		std::size_t meshCount,
 		std::size_t triangleCount,
 		std::size_t baseColorTextureCount,
 		std::size_t normalTextureCount,
 		std::size_t metallicRoughnessTextureCount);
+	bool SelectEntityByPhysicsBodyId(Scene& scene, std::uint32_t bodyId);
+	void DrawCrosshair(bool dynamicTarget);
 	void Render();
 	bool ProcessWin32Message(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
 }

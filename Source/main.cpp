@@ -17,6 +17,7 @@
 #include <d3d11.h>
 #include <wrl/client.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -72,6 +73,18 @@ namespace
 			DebugUI::Shutdown();
 		}
 	};
+
+	bool IsInsideUnobstructedViewport(const ImVec2& point, const ImGuiViewport& viewport)
+	{
+		const float toolbarHeight = 38.0f;
+		const float consoleHeight = std::min(viewport.Size.y, std::min(180.0f, std::max(120.0f, viewport.Size.y * 0.25f)));
+		const float leftWidth = std::min(220.0f, viewport.Size.x * 0.24f);
+		const float rightWidth = std::min(300.0f, viewport.Size.x * 0.30f);
+		return point.x >= viewport.Pos.x + leftWidth
+			&& point.x < viewport.Pos.x + viewport.Size.x - rightWidth
+			&& point.y >= viewport.Pos.y + toolbarHeight
+			&& point.y < viewport.Pos.y + viewport.Size.y - consoleHeight;
+	}
 }
 
 int main()
@@ -267,6 +280,7 @@ int main()
 		PlayerController playerController(physicsWorld);
 		LOG_INFO("Physics world ready.");
 		DebugUI::PhysicsSettings physicsSettings;
+		DebugUI::InteractionSettings interactionSettings;
 		ControlMode controlMode = ControlMode::FreeFly;
 		const std::filesystem::path modelPath = "Assets/test_model.glb";
 		std::shared_ptr<Model> sharedModel;
@@ -374,6 +388,9 @@ int main()
 		};
 
 		TransformBuffer transforms{};
+		std::string targetName;
+		float targetDistance = 0.0f;
+		bool targetIsDynamic = false;
 		const auto updateTransforms = [&](const DirectX::XMMATRIX& objectWorld,
 			const DirectX::XMMATRIX& viewProjection,
 			const DirectX::XMMATRIX& lightViewProjection)
@@ -421,18 +438,42 @@ int main()
 				time.GetDeltaTime() * 1000.0f,
 				sceneSettings,
 				cursorLocked,
+				targetName.c_str(),
+				targetDistance,
+				interactionSettings,
 				modelStatus.c_str(),
 				meshCount,
 				triangleCount,
 				baseColorTextureCount,
 				normalTextureCount,
 				metallicRoughnessTextureCount);
-			const bool allowMouseLook = input.IsKeyDown(VK_RBUTTON) && !ImGui::GetIO().WantCaptureMouse;
-			if (cursorLocked != allowMouseLook)
+			const ImGuiIO& imguiIO = ImGui::GetIO();
+			const bool unlockRequested = input.IsKeyPressed(VK_ESCAPE) || input.IsKeyPressed(VK_TAB);
+			const bool mousePressed = input.IsKeyPressed(VK_LBUTTON) || input.IsKeyPressed(VK_RBUTTON);
+			bool justLocked = false;
+			if (unlockRequested)
 			{
-				cursorLocked = allowMouseLook;
-				input.SetCursorLocked(cursorLocked, window.GetHWND());
+				cursorLocked = false;
 			}
+			else if (controlMode == ControlMode::FreeFly)
+			{
+				cursorLocked = input.IsKeyDown(VK_RBUTTON) && !imguiIO.WantCaptureMouse;
+			}
+			else if (!cursorLocked && mousePressed && !imguiIO.WantCaptureMouse
+				&& IsInsideUnobstructedViewport(imguiIO.MousePos, *ImGui::GetMainViewport()))
+			{
+				cursorLocked = true;
+				justLocked = true;
+			}
+			if (cursorLocked)
+			{
+				input.SetCursorLocked(true, window.GetHWND());
+			}
+			else if (input.IsCursorLocked())
+			{
+				input.SetCursorLocked(false, window.GetHWND());
+			}
+			const bool allowMouseLook = cursorLocked && !justLocked && !imguiIO.WantCaptureMouse;
 			camera.Update(time.GetDeltaTime(), input, allowMouseLook, controlMode == ControlMode::FreeFly);
 
 			if (width != renderWidth || height != renderHeight)
@@ -446,7 +487,8 @@ int main()
 			if (physicsSettings.simulatePhysics || controlMode == ControlMode::FPS)
 			{
 				physicsWorld.Step(time.GetDeltaTime());
-				if (controlMode == ControlMode::FPS)
+				if (controlMode == ControlMode::FPS && cursorLocked
+					&& !imguiIO.WantCaptureMouse && !imguiIO.WantCaptureKeyboard)
 				{
 					const bool sprint = input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_SHIFT);
 					playerController.Update(
@@ -470,6 +512,62 @@ int main()
 							entity.SetTransformFromPhysicsBody(bodyPosition, bodyRotation);
 						}
 					}
+				}
+			}
+
+			RaycastHit targetHit;
+			Entity* targetedEntity = nullptr;
+			targetName.clear();
+			targetDistance = 0.0f;
+			targetIsDynamic = false;
+			if (controlMode == ControlMode::FPS)
+			{
+				DirectX::XMFLOAT3 forward{};
+				DirectX::XMStoreFloat3(&forward, camera.GetForwardVector());
+				targetHit = physicsWorld.Raycast(camera.GetPosition(), forward, interactionSettings.interactDistance);
+				if (targetHit.hit)
+				{
+					const std::uint32_t hitBodyId = targetHit.bodyId.GetIndexAndSequenceNumber();
+					for (Entity& entity : scene.GetEntities())
+					{
+						if (entity.hasPhysics && entity.physicsBodyId == hitBodyId)
+						{
+							targetedEntity = &entity;
+							break;
+						}
+					}
+					if (targetedEntity != nullptr)
+					{
+						targetName = targetedEntity->name;
+						targetDistance = targetHit.distance;
+						targetIsDynamic = !targetedEntity->isStatic;
+					}
+				}
+			}
+			const bool canInteract = controlMode == ControlMode::FPS && cursorLocked && !justLocked
+				&& !imguiIO.WantCaptureMouse;
+			if (canInteract && input.IsKeyPressed(VK_LBUTTON) && targetedEntity != nullptr
+				&& DebugUI::SelectEntityByPhysicsBodyId(scene, targetHit.bodyId.GetIndexAndSequenceNumber()))
+			{
+				LOG_INFO("Selected entity via raycast: {}", targetedEntity->name);
+			}
+			const bool impulseRequested = input.IsKeyPressed(VK_RBUTTON)
+				|| (input.IsKeyPressed('E') && !imguiIO.WantCaptureKeyboard);
+			if (canInteract && impulseRequested && targetedEntity != nullptr
+				&& targetedEntity->hasPhysics && !targetedEntity->isStatic)
+			{
+				DirectX::XMFLOAT3 forward{};
+				DirectX::XMStoreFloat3(&forward, camera.GetForwardVector());
+				const DirectX::XMVECTOR impulseDirection = DirectX::XMVector3Normalize(DirectX::XMVectorSet(
+					forward.x,
+					std::max(forward.y, 0.0f) + 0.25f,
+					forward.z,
+					0.0f));
+				DirectX::XMFLOAT3 impulse{};
+				DirectX::XMStoreFloat3(&impulse, DirectX::XMVectorScale(impulseDirection, interactionSettings.impulseStrength));
+				if (physicsWorld.AddImpulse(targetedEntity->physicsBodyId, impulse))
+				{
+					LOG_DEBUG("Applied impulse to {}", targetedEntity->name);
 				}
 			}
 
@@ -582,6 +680,10 @@ int main()
 					sceneSettings.lightDirection[2]
 				};
 				skybox.Render(context, camera, lightDirection);
+			}
+			if (controlMode == ControlMode::FPS && cursorLocked)
+			{
+				DebugUI::DrawCrosshair(targetIsDynamic);
 			}
 			DebugUI::Render();
 			graphics.EndFrame();

@@ -215,6 +215,9 @@ namespace DebugUI
 		float frameTimeMilliseconds,
 		SceneSettings& sceneSettings,
 		bool cursorLocked,
+		const char* targetName,
+		float targetDistance,
+		InteractionSettings& interactionSettings,
 		const char* modelStatus,
 		std::size_t meshCount,
 		std::size_t triangleCount,
@@ -539,6 +542,18 @@ namespace DebugUI
 			ImGui::Text("Grounded: %s", playerController.IsGrounded() ? "Yes" : "No");
 			ImGui::Text("Ground State: %s", JPH::CharacterBase::sToString(playerController.GetGroundState()));
 			ImGui::Text("Position: %.2f, %.2f, %.2f", playerPosition.x, playerPosition.y, playerPosition.z);
+			ImGui::Separator();
+			ImGui::TextUnformatted("Interaction");
+			if (targetName != nullptr && targetName[0] != '\0')
+			{
+				ImGui::Text("Target: %s (%.1f m)", targetName, targetDistance);
+			}
+			else
+			{
+				ImGui::TextUnformatted("Target: None");
+			}
+			ImGui::SliderFloat("Interact Distance", &interactionSettings.interactDistance, 1.0f, 50.0f, "%.1f m");
+			ImGui::SliderFloat("Impulse Strength", &interactionSettings.impulseStrength, 0.0f, 25.0f, "%.1f");
 		}
 
 		if (ImGui::CollapsingHeader("Lighting & PBR", ImGuiTreeNodeFlags_DefaultOpen))
@@ -571,9 +586,40 @@ namespace DebugUI
 			ImGui::Text("Metallic/roughness textures: %zu", metallicRoughnessTextureCount);
 			ImGui::Separator();
 			ImGui::TextDisabled("Mouse look: %s", cursorLocked ? "locked" : "unlocked");
-			ImGui::TextDisabled("Hold Right-Click to look around (WASD to move)");
+			ImGui::TextDisabled("FPS: click viewport to lock; Esc/Tab to unlock");
+			ImGui::TextDisabled("Free Fly: hold Right-Click to look around");
 		}
 		ImGui::End();
+	}
+
+	bool SelectEntityByPhysicsBodyId(Scene& scene, std::uint32_t bodyId)
+	{
+		std::vector<Entity>& entities = scene.GetEntities();
+		for (std::size_t index = 0; index < entities.size(); ++index)
+		{
+			if (entities[index].hasPhysics && entities[index].physicsBodyId == bodyId)
+			{
+				g_selectedEntityIndex = index;
+				return true;
+			}
+		}
+		return false;
+	}
+
+	void DrawCrosshair(bool dynamicTarget)
+	{
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		const ImVec2 center(viewport->Pos.x + viewport->Size.x * 0.5f, viewport->Pos.y + viewport->Size.y * 0.5f);
+		const ImU32 color = dynamicTarget ? IM_COL32(55, 220, 245, 235) : IM_COL32(225, 238, 240, 200);
+		ImDrawList* drawList = ImGui::GetForegroundDrawList();
+		drawList->AddLine(ImVec2(center.x - 7.0f, center.y), ImVec2(center.x - 2.5f, center.y), IM_COL32(0, 0, 0, 150), 3.0f);
+		drawList->AddLine(ImVec2(center.x + 2.5f, center.y), ImVec2(center.x + 7.0f, center.y), IM_COL32(0, 0, 0, 150), 3.0f);
+		drawList->AddLine(ImVec2(center.x, center.y - 7.0f), ImVec2(center.x, center.y - 2.5f), IM_COL32(0, 0, 0, 150), 3.0f);
+		drawList->AddLine(ImVec2(center.x, center.y + 2.5f), ImVec2(center.x, center.y + 7.0f), IM_COL32(0, 0, 0, 150), 3.0f);
+		drawList->AddLine(ImVec2(center.x - 7.0f, center.y), ImVec2(center.x - 2.5f, center.y), color, 1.0f);
+		drawList->AddLine(ImVec2(center.x + 2.5f, center.y), ImVec2(center.x + 7.0f, center.y), color, 1.0f);
+		drawList->AddLine(ImVec2(center.x, center.y - 7.0f), ImVec2(center.x, center.y - 2.5f), color, 1.0f);
+		drawList->AddLine(ImVec2(center.x, center.y + 2.5f), ImVec2(center.x, center.y + 7.0f), color, 1.0f);
 	}
 
 	void Render()

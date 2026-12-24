@@ -1,5 +1,8 @@
 #pragma once
 
+#include <Jolt/Jolt.h>
+#include <Jolt/Physics/Body/BodyID.h>
+
 #include <DirectXMath.h>
 
 #include <cstdint>
@@ -10,6 +13,15 @@ namespace JPH
 	class PhysicsSystem;
 	class TempAllocator;
 }
+
+struct RaycastHit final
+{
+	bool hit = false;
+	JPH::BodyID bodyId;
+	DirectX::XMFLOAT3 hitPoint{};
+	DirectX::XMFLOAT3 hitNormal{};
+	float distance = 0.0f;
+};
 
 class PhysicsWorld final
 {
@@ -22,6 +34,7 @@ public:
 
 	void Step(float deltaTime);
 	void Shutdown() noexcept;
+	RaycastHit Raycast(const DirectX::XMFLOAT3& origin, const DirectX::XMFLOAT3& direction, float maxDistance) const;
 	JPH::PhysicsSystem* GetPhysicsSystem() noexcept;
 	JPH::TempAllocator* GetTempAllocator() noexcept;
 

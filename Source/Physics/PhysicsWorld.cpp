@@ -16,9 +16,11 @@ JPH_SUPPRESS_WARNINGS
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/Body/BodyInterface.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <vector>
@@ -238,6 +240,48 @@ void PhysicsWorld::Step(float deltaTime)
 			&m_impl->jobSystem);
 		m_accumulator -= FixedTimeStep;
 	}
+}
+
+RaycastHit PhysicsWorld::Raycast(const DirectX::XMFLOAT3& origin, const DirectX::XMFLOAT3& direction, float maxDistance) const
+{
+	RaycastHit result;
+	const float directionLengthSquared = direction.x * direction.x + direction.y * direction.y + direction.z * direction.z;
+	if (!m_initialized || !std::isfinite(origin.x) || !std::isfinite(origin.y) || !std::isfinite(origin.z)
+		|| !std::isfinite(directionLengthSquared) || directionLengthSquared <= 1.0e-8f
+		|| !std::isfinite(maxDistance) || maxDistance <= 0.0f)
+	{
+		return result;
+	}
+
+	const float inverseDirectionLength = 1.0f / std::sqrt(directionLengthSquared);
+	const JPH::Vec3 normalizedDirection(
+		direction.x * inverseDirectionLength,
+		direction.y * inverseDirectionLength,
+		direction.z * inverseDirectionLength);
+	const JPH::RRayCast ray(
+		JPH::RVec3(origin.x, origin.y, origin.z),
+		normalizedDirection * maxDistance);
+	JPH::RayCastResult castResult;
+	JPH::IgnoreSingleBodyFilter ignoreCharacter(m_impl->characterBodyId);
+	if (!m_impl->physicsSystem.GetNarrowPhaseQuery().CastRay(ray, castResult,
+		JPH::BroadPhaseLayerFilter{}, JPH::ObjectLayerFilter{}, ignoreCharacter))
+	{
+		return result;
+	}
+
+	result.hit = true;
+	result.bodyId = castResult.mBodyID;
+	result.hitPoint = ToFloat3(ray.GetPointOnRay(castResult.mFraction));
+	result.distance = castResult.mFraction * maxDistance;
+	JPH::BodyLockRead bodyLock(m_impl->physicsSystem.GetBodyLockInterface(), castResult.mBodyID);
+	if (bodyLock.Succeeded())
+	{
+		const JPH::Vec3 normal = bodyLock.GetBody().GetWorldSpaceSurfaceNormal(
+			castResult.mSubShapeID2,
+			ray.GetPointOnRay(castResult.mFraction));
+		result.hitNormal = { normal.GetX(), normal.GetY(), normal.GetZ() };
+	}
+	return result;
 }
 
 uint32_t PhysicsWorld::CreateStaticBox(DirectX::XMFLOAT3 position, DirectX::XMFLOAT3 halfExtents)
