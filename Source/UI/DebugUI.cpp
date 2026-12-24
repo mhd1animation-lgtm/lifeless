@@ -173,6 +173,7 @@ namespace DebugUI
 				ImGui::Text("Has Physics: %s", selectedEntity.hasPhysics ? "Yes" : "No");
 				ImGui::Text("Is Static: %s", selectedEntity.isStatic ? "Yes" : "No");
 				ImGui::DragFloat3("Collider Half Extents", &selectedEntity.colliderHalfExtents.x, 0.05f, 0.05f, 100.0f);
+				const bool colliderOffsetChanged = ImGui::DragFloat3("Collider Offset", &selectedEntity.colliderOffset.x, 0.05f);
 
 				DirectX::XMFLOAT3 previousPosition = selectedEntity.transform.position;
 				ImGui::DragFloat3("Position", &selectedEntity.transform.position.x, 0.1f);
@@ -183,7 +184,14 @@ namespace DebugUI
 				{
 					physicsWorld.SetBodyTransform(
 						selectedEntity.physicsBodyId,
-						selectedEntity.transform.position,
+						selectedEntity.GetPhysicsBodyPosition(),
+						selectedEntity.transform.rotation);
+				}
+				if (selectedEntity.hasPhysics && !selectedEntity.isStatic && colliderOffsetChanged)
+				{
+					physicsWorld.SetBodyTransform(
+						selectedEntity.physicsBodyId,
+						selectedEntity.GetPhysicsBodyPosition(),
 						selectedEntity.transform.rotation);
 				}
 				DirectX::XMFLOAT3 previousRotation = selectedEntity.transform.rotation;
@@ -195,7 +203,7 @@ namespace DebugUI
 				{
 					physicsWorld.SetBodyTransform(
 						selectedEntity.physicsBodyId,
-						selectedEntity.transform.position,
+						selectedEntity.GetPhysicsBodyPosition(),
 						selectedEntity.transform.rotation);
 				}
 				ImGui::DragFloat3("Scale", &selectedEntity.transform.scale.x, 0.05f);
@@ -226,11 +234,12 @@ namespace DebugUI
 						continue;
 					}
 
-					DirectX::XMFLOAT3 resetPosition = entity.transform.position;
-					resetPosition.y = 2.0f + static_cast<float>(physicsIndex) * 1.5f;
-					physicsWorld.SetBodyTransform(entity.physicsBodyId, resetPosition, { 0.0f, 0.0f, 0.0f });
-					entity.transform.position = resetPosition;
+					entity.transform.position.y = 2.0f + static_cast<float>(physicsIndex) * 1.5f;
 					entity.transform.rotation = { 0.0f, 0.0f, 0.0f };
+					physicsWorld.SetBodyTransform(
+						entity.physicsBodyId,
+						entity.GetPhysicsBodyPosition(),
+						entity.transform.rotation);
 					++physicsIndex;
 				}
 			}

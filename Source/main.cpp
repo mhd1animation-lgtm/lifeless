@@ -199,10 +199,10 @@ int main()
 					: DirectX::XMFLOAT4{ 0.10f, 0.14f, 0.16f, 1.0f };
 
 				const std::uint32_t firstIndex = static_cast<std::uint32_t>(groundVertices.size());
-				groundVertices.push_back({ { minX, -1.0f, minZ }, { 0.0f, 1.0f, 0.0f }, { minX, minZ }, color });
-				groundVertices.push_back({ { minX, -1.0f, maxZ }, { 0.0f, 1.0f, 0.0f }, { minX, maxZ }, color });
-				groundVertices.push_back({ { maxX, -1.0f, minZ }, { 0.0f, 1.0f, 0.0f }, { maxX, minZ }, color });
-				groundVertices.push_back({ { maxX, -1.0f, maxZ }, { 0.0f, 1.0f, 0.0f }, { maxX, maxZ }, color });
+				groundVertices.push_back({ { minX, 0.0f, minZ }, { 0.0f, 1.0f, 0.0f }, { minX, minZ }, color });
+				groundVertices.push_back({ { minX, 0.0f, maxZ }, { 0.0f, 1.0f, 0.0f }, { minX, maxZ }, color });
+				groundVertices.push_back({ { maxX, 0.0f, minZ }, { 0.0f, 1.0f, 0.0f }, { maxX, minZ }, color });
+				groundVertices.push_back({ { maxX, 0.0f, maxZ }, { 0.0f, 1.0f, 0.0f }, { maxX, maxZ }, color });
 				groundIndices.push_back(firstIndex);
 				groundIndices.push_back(firstIndex + 1);
 				groundIndices.push_back(firstIndex + 2);
@@ -272,25 +272,43 @@ int main()
 			modelStatus = "Using fallback cube (file not found)";
 		}
 
+		const auto attachPhysicsBody = [&](Entity& entity)
+		{
+			if (sharedModel)
+			{
+				const DirectX::XMFLOAT3& boundsMin = sharedModel->boundsMin;
+				const DirectX::XMFLOAT3& boundsMax = sharedModel->boundsMax;
+				entity.colliderHalfExtents = {
+					(boundsMax.x - boundsMin.x) * std::abs(entity.transform.scale.x) * 0.5f,
+					(boundsMax.y - boundsMin.y) * std::abs(entity.transform.scale.y) * 0.5f,
+					(boundsMax.z - boundsMin.z) * std::abs(entity.transform.scale.z) * 0.5f};
+				entity.colliderOffset = {
+					(boundsMin.x + boundsMax.x) * entity.transform.scale.x * 0.5f,
+					(boundsMin.y + boundsMax.y) * entity.transform.scale.y * 0.5f,
+					(boundsMin.z + boundsMax.z) * entity.transform.scale.z * 0.5f};
+			}
+			entity.hasPhysics = true;
+			entity.physicsBodyId = physicsWorld.CreateDynamicBox(
+				entity.GetPhysicsBodyPosition(),
+				entity.colliderHalfExtents);
+		};
+
 		Transform centerTransform;
 		centerTransform.position = { 0.0f, 5.0f, 0.0f };
 		Entity& centerEntity = scene.AddEntity("King_Center", sharedModel, centerTransform);
-		centerEntity.hasPhysics = true;
-		centerEntity.physicsBodyId = physicsWorld.CreateDynamicBox(centerEntity.transform.position, centerEntity.colliderHalfExtents);
+		attachPhysicsBody(centerEntity);
 
 		Transform leftTransform;
 		leftTransform.position = { -2.5f, 4.0f, 1.5f };
 		leftTransform.rotation.y = -15.0f;
 		Entity& leftEntity = scene.AddEntity("King_Left", sharedModel, leftTransform);
-		leftEntity.hasPhysics = true;
-		leftEntity.physicsBodyId = physicsWorld.CreateDynamicBox(leftEntity.transform.position, leftEntity.colliderHalfExtents);
+		attachPhysicsBody(leftEntity);
 
 		Transform rightTransform;
 		rightTransform.position = { 2.5f, 3.0f, -1.0f };
 		rightTransform.scale = { 0.9f, 0.9f, 0.9f };
 		Entity& rightEntity = scene.AddEntity("King_Right", sharedModel, rightTransform);
-		rightEntity.hasPhysics = true;
-		rightEntity.physicsBodyId = physicsWorld.CreateDynamicBox(rightEntity.transform.position, rightEntity.colliderHalfExtents);
+		attachPhysicsBody(rightEntity);
 
 		const std::size_t meshCount = sharedModel ? sharedModel->meshes.size() : 1;
 		std::size_t triangleCount = sharedModel ? 0 : cubeIndices.size() / 3;
@@ -406,10 +424,12 @@ int main()
 				{
 					if (entity.hasPhysics && !entity.isStatic)
 					{
-						physicsWorld.GetBodyTransform(
-							entity.physicsBodyId,
-							entity.transform.position,
-							entity.transform.rotation);
+						DirectX::XMFLOAT3 bodyPosition{};
+						DirectX::XMFLOAT3 bodyRotation{};
+						if (physicsWorld.GetBodyTransform(entity.physicsBodyId, bodyPosition, bodyRotation))
+						{
+							entity.SetTransformFromPhysicsBody(bodyPosition, bodyRotation);
+						}
 					}
 				}
 			}

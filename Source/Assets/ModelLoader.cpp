@@ -14,6 +14,7 @@
 
 #include "TextureLoader.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <limits>
@@ -215,6 +216,7 @@ Model LoadModel(const std::filesystem::path& path, ID3D11Device* device)
 	}
 
 	Model model;
+	bool hasBounds = false;
 	for (cgltf_size meshIndex = 0; meshIndex < data->meshes_count; ++meshIndex)
 	{
 		const cgltf_mesh& sourceMesh = data->meshes[meshIndex];
@@ -226,6 +228,24 @@ Model LoadModel(const std::filesystem::path& path, ID3D11Device* device)
 			if (indices.empty())
 			{
 				continue;
+			}
+
+			for (const Vertex& vertex : vertices)
+			{
+				if (!hasBounds)
+				{
+					model.boundsMin = vertex.position;
+					model.boundsMax = vertex.position;
+					hasBounds = true;
+					continue;
+				}
+
+				model.boundsMin.x = std::min(model.boundsMin.x, vertex.position.x);
+				model.boundsMin.y = std::min(model.boundsMin.y, vertex.position.y);
+				model.boundsMin.z = std::min(model.boundsMin.z, vertex.position.z);
+				model.boundsMax.x = std::max(model.boundsMax.x, vertex.position.x);
+				model.boundsMax.y = std::max(model.boundsMax.y, vertex.position.y);
+				model.boundsMax.z = std::max(model.boundsMax.z, vertex.position.z);
 			}
 
 			Mesh mesh;
