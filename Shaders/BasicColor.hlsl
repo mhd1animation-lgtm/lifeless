@@ -16,7 +16,7 @@ cbuffer MaterialLightingBuffer : register(b1)
 	float metallicFactor;
 	float roughnessFactor;
 	float useNormalMap;
-	float _pad1;
+	float iblIntensity;
 };
 
 Texture2D gBaseColor : register(t0);
@@ -85,6 +85,24 @@ float3 AcesToneMap(float3 color)
 	return saturate((color * (2.51f * color + 0.03f)) / (color * (2.43f * color + 0.59f) + 0.14f));
 }
 
+float3 SampleEnvironment(float3 direction, float roughness)
+{
+	const float3 dir = SafeNormalize(direction, float3(0.0f, 1.0f, 0.0f));
+	const float3 horizonHaze = float3(0.58f, 0.72f, 0.86f);
+	const float3 deepSkyBlue = float3(0.08f, 0.28f, 0.62f);
+	const float3 groundBounce = float3(0.075f, 0.09f, 0.12f);
+	const float3 sky = lerp(horizonHaze, deepSkyBlue, smoothstep(0.0f, 0.85f, max(dir.y, 0.0f)));
+	float3 environment = lerp(groundBounce, sky, smoothstep(-0.08f, 0.08f, dir.y));
+
+	const float sunAlignment = saturate(dot(dir, SafeNormalize(lightDirection, float3(0.0f, 1.0f, 0.0f))));
+	const float sunDisc = smoothstep(0.9995f, 0.9998f, sunAlignment) * 2.5f;
+	const float sunGlow = pow(sunAlignment, 48.0f) * 0.45f + pow(sunAlignment, 256.0f) * 1.25f;
+	environment += float3(1.0f, 0.78f, 0.52f) * (sunDisc + sunGlow);
+
+	const float3 averageAmbient = (horizonHaze + deepSkyBlue + groundBounce) / 3.0f;
+	return lerp(environment, averageAmbient, smoothstep(0.0f, 1.0f, saturate(roughness)));
+}
+
 float4 PSMain(PixelInput input) : SV_TARGET
 {
 	const float4 baseColor = gBaseColor.Sample(gSampler, input.UV) * baseColorFactor * input.Color;
@@ -115,7 +133,11 @@ float4 PSMain(PixelInput input) : SV_TARGET
 	const float3 diffuseWeight = (1.0f - fresnel) * (1.0f - metallic);
 	const float3 radiance = lightColor * lightIntensity;
 	const float3 directLighting = (diffuseWeight * baseColor.rgb / 3.14159265f + specular) * radiance * normalDotLight;
-	const float3 ambientLighting = baseColor.rgb * (1.0f - metallic) * ambientIntensity + f0 * ambientIntensity * 0.25f;
-	const float3 mappedColor = AcesToneMap(max(directLighting + ambientLighting, 0.0f));
+	const float3 diffuseIbl = SampleEnvironment(normal, 1.0f) * baseColor.rgb * (1.0f - metallic) * ambientIntensity;
+	const float3 reflectionDirection = reflect(-viewDirection, normal);
+	const float3 iblFresnel = f0 + (max(1.0f - roughness, f0) - f0) * pow(1.0f - normalDotView, 5.0f);
+	const float3 specularIbl = iblFresnel * SampleEnvironment(reflectionDirection, roughness)
+		* (1.0f - roughness * 0.5f) * iblIntensity;
+	const float3 mappedColor = AcesToneMap(max(directLighting + diffuseIbl + specularIbl, 0.0f));
 	return float4(pow(max(mappedColor, 0.0f), 1.0f / 2.2f), baseColor.a);
 }

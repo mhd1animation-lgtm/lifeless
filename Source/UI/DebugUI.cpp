@@ -120,7 +120,7 @@ namespace DebugUI
 		ImGui::NewFrame();
 
 		ImGui::SetNextWindowPos(ImVec2(16.0f, 16.0f), ImGuiCond_FirstUseEver);
-		ImGui::SetNextWindowSize(ImVec2(360.0f, 430.0f), ImGuiCond_FirstUseEver);
+		ImGui::SetNextWindowSize(ImVec2(360.0f, 470.0f), ImGuiCond_FirstUseEver);
 		ImGui::Begin("Engine Debug");
 		ImGui::Text("FPS: %.1f", fps);
 		ImGui::Text("Frame time: %.3f ms", frameTimeMilliseconds);
@@ -140,6 +140,8 @@ namespace DebugUI
 		ImGui::ColorEdit3("Light color", sceneSettings.lightColor);
 		ImGui::SliderFloat("Light intensity", &sceneSettings.lightIntensity, 0.0f, 20.0f);
 		ImGui::SliderFloat("Ambient intensity", &sceneSettings.ambientIntensity, 0.0f, 2.0f);
+		ImGui::SliderFloat("IBL Intensity", &sceneSettings.iblIntensity, 0.0f, 2.0f);
+		ImGui::Checkbox("Enable Skybox", &sceneSettings.enableSkybox);
 		ImGui::Checkbox("Use Normal Map", &sceneSettings.useNormalMap);
 		ImGui::Separator();
 		ImGui::Text("Model: %s", modelStatus);

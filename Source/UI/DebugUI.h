@@ -24,7 +24,9 @@ namespace DebugUI
 		float lightColor[3]{ 1.0f, 0.96f, 0.90f };
 		float lightIntensity = 4.0f;
 		float ambientIntensity = 0.15f;
+		float iblIntensity = 0.7f;
 		bool useNormalMap = true;
+		bool enableSkybox = true;
 	};
 
 	void Init(const Window& window, const DX11Context& graphics);

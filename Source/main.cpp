@@ -5,6 +5,7 @@
 #include "Renderer/Camera.h"
 #include "Renderer/DX11Context.h"
 #include "Renderer/Shader.h"
+#include "Renderer/Skybox.h"
 #include "UI/DebugUI.h"
 
 #include <DirectXMath.h>
@@ -43,7 +44,7 @@ namespace
 		float metallicFactor;
 		float roughnessFactor;
 		float useNormalMap;
-		float pad1;
+		float iblIntensity;
 	};
 	static_assert(sizeof(MaterialLightingBuffer) % 16 == 0);
 
@@ -70,6 +71,8 @@ int main()
 		ID3D11DeviceContext* context = graphics.GetDeviceContext();
 		Shader shader;
 		shader.Initialize(device, L"Shaders\\BasicColor.hlsl");
+		Skybox skybox;
+		skybox.Initialize(device, L"Shaders\\Skybox.hlsl");
 
 		const float cornerNormal = 0.577350269f;
 		const std::vector<Vertex> cubeVertices{
@@ -200,10 +203,6 @@ int main()
 		bool cursorLocked = false;
 		input.SetCursorLocked(false, window.GetHWND());
 
-		context->VSSetConstantBuffers(0, 1, transformBuffer.GetAddressOf());
-		context->PSSetConstantBuffers(1, 1, materialBuffer.GetAddressOf());
-		shader.Bind(context);
-
 		const auto drawWithMaterial = [&](const Mesh& mesh)
 		{
 			const DirectX::XMFLOAT3& cameraPosition = camera.GetPosition();
@@ -217,6 +216,7 @@ int main()
 			material.metallicFactor = mesh.GetMetallicFactor();
 			material.roughnessFactor = mesh.GetRoughnessFactor();
 			material.useNormalMap = sceneSettings.useNormalMap ? 1.0f : 0.0f;
+			material.iblIntensity = sceneSettings.iblIntensity;
 			context->UpdateSubresource(materialBuffer.Get(), 0, nullptr, &material, 0, 0);
 			mesh.Draw(context);
 		};
@@ -285,6 +285,10 @@ int main()
 				sceneSettings.clearColor[2],
 				sceneSettings.clearColor[3]);
 
+			context->VSSetConstantBuffers(0, 1, transformBuffer.GetAddressOf());
+			context->PSSetConstantBuffers(1, 1, materialBuffer.GetAddressOf());
+			shader.Bind(context);
+
 			const DirectX::XMMATRIX groundWorld = DirectX::XMMatrixIdentity();
 			DirectX::XMStoreFloat4x4(
 				&transforms.worldViewProjection,
@@ -308,6 +312,15 @@ int main()
 			else
 			{
 				drawWithMaterial(fallbackCube);
+			}
+			if (sceneSettings.enableSkybox)
+			{
+				const DirectX::XMFLOAT3 lightDirection{
+					sceneSettings.lightDirection[0],
+					sceneSettings.lightDirection[1],
+					sceneSettings.lightDirection[2]
+				};
+				skybox.Render(context, camera, lightDirection);
 			}
 			DebugUI::Render();
 			graphics.EndFrame();

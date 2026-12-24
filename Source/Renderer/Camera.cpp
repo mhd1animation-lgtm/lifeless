@@ -88,11 +88,12 @@ void Camera::Update(float deltaTime, const Input& input, bool allowMouseLook) no
 
 DirectX::XMMATRIX Camera::GetViewMatrix() const noexcept
 {
-	const float cosPitch = std::cos(m_pitch);
+	const float pitch = std::clamp(m_pitch, -PitchLimit, PitchLimit);
+	const float cosPitch = std::cos(pitch);
 	const DirectX::XMVECTOR direction = DirectX::XMVectorSet(
-		std::sin(m_yaw) * cosPitch,
-		std::sin(m_pitch),
-		std::cos(m_yaw) * cosPitch,
+		cosPitch * std::sin(m_yaw),
+		std::sin(pitch),
+		cosPitch * std::cos(m_yaw),
 		0.0f);
 	const DirectX::XMVECTOR position = DirectX::XMLoadFloat3(&m_position);
 	return DirectX::XMMatrixLookToLH(position, direction, DirectX::XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f));
@@ -110,11 +111,12 @@ DirectX::XMMATRIX Camera::GetViewProjectionMatrix() const noexcept
 
 DirectX::XMVECTOR Camera::GetForwardVector() const noexcept
 {
-	const float cosPitch = std::cos(m_pitch);
+	const float pitch = std::clamp(m_pitch, -PitchLimit, PitchLimit);
+	const float cosPitch = std::cos(pitch);
 	return DirectX::XMVectorSet(
-		std::sin(m_yaw) * cosPitch,
-		std::sin(m_pitch),
-		std::cos(m_yaw) * cosPitch,
+		cosPitch * std::sin(m_yaw),
+		std::sin(pitch),
+		cosPitch * std::cos(m_yaw),
 		0.0f);
 }
 
@@ -145,7 +147,7 @@ void Camera::LookAt(const DirectX::XMFLOAT3& target)
 	}
 
 	m_yaw = std::atan2(directionX, directionZ);
-	m_pitch = std::atan2(directionY, horizontalLength);
+	m_pitch = std::clamp(std::atan2(directionY, horizontalLength), -PitchLimit, PitchLimit);
 }
 
 void Camera::SetAspectRatio(float aspect)

@@ -103,6 +103,7 @@
     <ClInclude Include="Source\Renderer\DX11Context.h" />
     <ClInclude Include="Source\Renderer\Mesh.h" />
     <ClInclude Include="Source\Renderer\Shader.h" />
+    <ClInclude Include="Source\Renderer\Skybox.h" />
     <ClInclude Include="Source\UI\DebugUI.h" />
   </ItemGroup>
   <ItemGroup>
@@ -122,7 +123,13 @@
     <ClCompile Include="External\imgui\imgui_tables.cpp" />
     <ClCompile Include="External\imgui\imgui_draw.cpp" />
     <ClCompile Include="External\imgui\imgui.cpp" />
+    <ClCompile Include="Source\Renderer\Skybox.cpp" />
     <ClCompile Include="Source\UI\DebugUI.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Shaders\Skybox.hlsl">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
