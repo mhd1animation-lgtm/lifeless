@@ -14,6 +14,7 @@ class Shader final
 {
 public:
 	void Initialize(ID3D11Device* device, const wchar_t* shaderPath);
+	void InitializeDepthOnly(ID3D11Device* device, const wchar_t* shaderPath);
 	void Bind(ID3D11DeviceContext* context) const;
 
 private:

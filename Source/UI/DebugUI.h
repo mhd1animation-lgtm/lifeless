@@ -25,8 +25,10 @@ namespace DebugUI
 		float lightIntensity = 4.0f;
 		float ambientIntensity = 0.15f;
 		float iblIntensity = 0.7f;
+		float shadowBias = 0.002f;
 		bool useNormalMap = true;
 		bool enableSkybox = true;
+		bool enableShadows = true;
 	};
 
 	void Init(const Window& window, const DX11Context& graphics);

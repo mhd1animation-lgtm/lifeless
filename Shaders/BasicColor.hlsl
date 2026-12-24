@@ -2,6 +2,7 @@ cbuffer TransformBuffer : register(b0)
 {
 	float4x4 WorldViewProj;
 	float4x4 World;
+	float4x4 LightWorldViewProj;
 };
 
 cbuffer MaterialLightingBuffer : register(b1)
@@ -17,12 +18,17 @@ cbuffer MaterialLightingBuffer : register(b1)
 	float roughnessFactor;
 	float useNormalMap;
 	float iblIntensity;
+	float shadowBias;
+	float enableShadows;
+	float2 _pad1;
 };
 
 Texture2D gBaseColor : register(t0);
 Texture2D gNormalMap : register(t1);
 Texture2D gMetallicRoughness : register(t2);
+Texture2D<float> gShadowMap : register(t3);
 SamplerState gSampler : register(s0);
+SamplerComparisonState gShadowSampler : register(s1);
 
 struct VertexInput
 {
@@ -37,6 +43,7 @@ struct PixelInput
 {
 	float4 Position : SV_POSITION;
 	float3 WorldPos : TEXCOORD1;
+	float4 LightSpacePos : TEXCOORD2;
 	float3 WorldNormal : NORMAL;
 	float4 WorldTangent : TANGENT;
 	float2 UV : TEXCOORD0;
@@ -48,6 +55,7 @@ PixelInput VSMain(VertexInput input)
 	PixelInput output;
 	output.Position = mul(float4(input.Position, 1.0f), WorldViewProj);
 	output.WorldPos = mul(float4(input.Position, 1.0f), World).xyz;
+	output.LightSpacePos = mul(float4(input.Position, 1.0f), LightWorldViewProj);
 	output.WorldNormal = normalize(mul(float4(input.Normal, 0.0f), World).xyz);
 	output.WorldTangent = float4(mul(float4(input.Tangent.xyz, 0.0f), World).xyz, input.Tangent.w);
 	output.UV = input.UV;
@@ -83,6 +91,36 @@ float GeometrySchlickGGX(float normalDotDirection, float roughness)
 float3 AcesToneMap(float3 color)
 {
 	return saturate((color * (2.51f * color + 0.03f)) / (color * (2.43f * color + 0.59f) + 0.14f));
+}
+
+float CalcShadowFactor(float4 lightSpacePos)
+{
+	if (lightSpacePos.w <= 0.0f)
+	{
+		return 1.0f;
+	}
+
+	const float3 projCoords = lightSpacePos.xyz / lightSpacePos.w;
+	const float2 uv = float2(projCoords.x * 0.5f + 0.5f, -projCoords.y * 0.5f + 0.5f);
+	if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f
+		|| projCoords.z < 0.0f || projCoords.z > 1.0f)
+	{
+		return 1.0f;
+	}
+
+	const float texelSize = 1.0f / 2048.0f;
+	float shadow = 0.0f;
+	[unroll]
+	for (int y = -1; y <= 1; ++y)
+	{
+		[unroll]
+		for (int x = -1; x <= 1; ++x)
+		{
+			const float2 offset = float2((float)x, (float)y) * texelSize;
+			shadow += gShadowMap.SampleCmpLevelZero(gShadowSampler, uv + offset, projCoords.z - shadowBias);
+		}
+	}
+	return shadow / 9.0f;
 }
 
 float3 SampleEnvironment(float3 direction, float roughness)
@@ -136,7 +174,8 @@ float4 PSMain(PixelInput input) : SV_TARGET
 	const float3 specular = distribution * geometry * fresnel / max(4.0f * normalDotView * normalDotLight, 1.0e-4f);
 	const float3 diffuseWeight = (1.0f - fresnel) * (1.0f - metallic);
 	const float3 radiance = lightColor * lightIntensity;
-	const float3 directLighting = (diffuseWeight * baseColor.rgb / 3.14159265f + specular) * radiance * normalDotLight;
+	const float shadowFactor = enableShadows > 0.5f ? CalcShadowFactor(input.LightSpacePos) : 1.0f;
+	const float3 directLighting = (diffuseWeight * baseColor.rgb / 3.14159265f + specular) * radiance * normalDotLight * shadowFactor;
 	const float3 diffuseIbl = SampleEnvironment(normal, 1.0f) * baseColor.rgb * (1.0f - metallic) * ambientIntensity;
 	const float3 reflectionDirection = reflect(-viewDirection, normal);
 	const float3 iblFresnel = f0 + (max(1.0f - roughness, f0) - f0) * pow(1.0f - normalDotView, 5.0f);

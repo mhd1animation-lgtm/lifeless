@@ -94,14 +94,13 @@ void DX11Context::Resize(std::uint32_t width, std::uint32_t height)
 	CreateDepthStencil();
 }
 
-void DX11Context::BeginFrame(float r, float g, float b, float a)
+void DX11Context::BindMainRenderTargets()
 {
 	if (!m_renderTargetView || !m_depthStencilView || !m_deviceContext)
 	{
 		throw std::logic_error("Direct3D context must be initialized before rendering.");
 	}
 
-	const float clearColor[]{ r, g, b, a };
 	const D3D11_VIEWPORT viewport{
 		0.0f,
 		0.0f,
@@ -110,11 +109,16 @@ void DX11Context::BeginFrame(float r, float g, float b, float a)
 		0.0f,
 		1.0f
 	};
-
 	m_deviceContext->RSSetViewports(1, &viewport);
 	m_deviceContext->RSSetState(m_rasterizerState.Get());
 	m_deviceContext->OMSetDepthStencilState(m_depthStencilState.Get(), 0);
 	m_deviceContext->OMSetRenderTargets(1, m_renderTargetView.GetAddressOf(), m_depthStencilView.Get());
+}
+
+void DX11Context::BeginFrame(float r, float g, float b, float a)
+{
+	BindMainRenderTargets();
+	const float clearColor[]{ r, g, b, a };
 	m_deviceContext->ClearRenderTargetView(m_renderTargetView.Get(), clearColor);
 	m_deviceContext->ClearDepthStencilView(
 		m_depthStencilView.Get(),

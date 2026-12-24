@@ -18,6 +18,7 @@ class DX11Context final
 public:
 	void Initialize(HWND hwnd, std::uint32_t width, std::uint32_t height);
 	void Resize(std::uint32_t width, std::uint32_t height);
+	void BindMainRenderTargets();
 	void BeginFrame(float r, float g, float b, float a);
 	void EndFrame(bool vsync = true);
 

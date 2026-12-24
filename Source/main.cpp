@@ -30,6 +30,7 @@ namespace
 	{
 		DirectX::XMFLOAT4X4 worldViewProjection;
 		DirectX::XMFLOAT4X4 world;
+		DirectX::XMFLOAT4X4 lightWorldViewProj;
 	};
 
 	struct MaterialLightingBuffer
@@ -45,6 +46,9 @@ namespace
 		float roughnessFactor;
 		float useNormalMap;
 		float iblIntensity;
+		float shadowBias;
+		float enableShadows;
+		float pad1[2]{};
 	};
 	static_assert(sizeof(MaterialLightingBuffer) % 16 == 0);
 
@@ -71,6 +75,81 @@ int main()
 		ID3D11DeviceContext* context = graphics.GetDeviceContext();
 		Shader shader;
 		shader.Initialize(device, L"Shaders\\BasicColor.hlsl");
+		Shader shadowDepthShader;
+		shadowDepthShader.InitializeDepthOnly(device, L"Shaders\\ShadowDepth.hlsl");
+
+		constexpr UINT shadowMapSize = 2048;
+		D3D11_TEXTURE2D_DESC shadowTextureDesc{};
+		shadowTextureDesc.Width = shadowMapSize;
+		shadowTextureDesc.Height = shadowMapSize;
+		shadowTextureDesc.MipLevels = 1;
+		shadowTextureDesc.ArraySize = 1;
+		shadowTextureDesc.Format = DXGI_FORMAT_R32_TYPELESS;
+		shadowTextureDesc.SampleDesc.Count = 1;
+		shadowTextureDesc.Usage = D3D11_USAGE_DEFAULT;
+		shadowTextureDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+		Microsoft::WRL::ComPtr<ID3D11Texture2D> shadowTexture;
+		if (FAILED(device->CreateTexture2D(&shadowTextureDesc, nullptr, shadowTexture.GetAddressOf())))
+		{
+			throw std::runtime_error("Failed to create the directional shadow map texture.");
+		}
+
+		D3D11_DEPTH_STENCIL_VIEW_DESC shadowDepthViewDesc{};
+		shadowDepthViewDesc.Format = DXGI_FORMAT_D32_FLOAT;
+		shadowDepthViewDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+		Microsoft::WRL::ComPtr<ID3D11DepthStencilView> shadowDepthStencilView;
+		if (FAILED(device->CreateDepthStencilView(shadowTexture.Get(), &shadowDepthViewDesc, shadowDepthStencilView.GetAddressOf())))
+		{
+			throw std::runtime_error("Failed to create the directional shadow map depth-stencil view.");
+		}
+
+		D3D11_SHADER_RESOURCE_VIEW_DESC shadowResourceViewDesc{};
+		shadowResourceViewDesc.Format = DXGI_FORMAT_R32_FLOAT;
+		shadowResourceViewDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+		shadowResourceViewDesc.Texture2D.MipLevels = 1;
+		Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> shadowShaderResourceView;
+		if (FAILED(device->CreateShaderResourceView(shadowTexture.Get(), &shadowResourceViewDesc, shadowShaderResourceView.GetAddressOf())))
+		{
+			throw std::runtime_error("Failed to create the directional shadow map shader-resource view.");
+		}
+
+		D3D11_SAMPLER_DESC shadowSamplerDesc{};
+		shadowSamplerDesc.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+		shadowSamplerDesc.AddressU = D3D11_TEXTURE_ADDRESS_BORDER;
+		shadowSamplerDesc.AddressV = D3D11_TEXTURE_ADDRESS_BORDER;
+		shadowSamplerDesc.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
+		shadowSamplerDesc.BorderColor[0] = 1.0f;
+		shadowSamplerDesc.BorderColor[1] = 1.0f;
+		shadowSamplerDesc.BorderColor[2] = 1.0f;
+		shadowSamplerDesc.BorderColor[3] = 1.0f;
+		shadowSamplerDesc.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;
+		shadowSamplerDesc.MinLOD = 0.0f;
+		shadowSamplerDesc.MaxLOD = D3D11_FLOAT32_MAX;
+		Microsoft::WRL::ComPtr<ID3D11SamplerState> shadowSampler;
+		if (FAILED(device->CreateSamplerState(&shadowSamplerDesc, shadowSampler.GetAddressOf())))
+		{
+			throw std::runtime_error("Failed to create the directional shadow comparison sampler.");
+		}
+
+		D3D11_DEPTH_STENCIL_DESC shadowDepthStencilDesc{};
+		shadowDepthStencilDesc.DepthEnable = TRUE;
+		shadowDepthStencilDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
+		shadowDepthStencilDesc.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+		Microsoft::WRL::ComPtr<ID3D11DepthStencilState> shadowDepthStencilState;
+		if (FAILED(device->CreateDepthStencilState(&shadowDepthStencilDesc, shadowDepthStencilState.GetAddressOf())))
+		{
+			throw std::runtime_error("Failed to create the directional shadow depth-stencil state.");
+		}
+
+		const D3D11_VIEWPORT shadowViewport{
+			0.0f,
+			0.0f,
+			static_cast<float>(shadowMapSize),
+			static_cast<float>(shadowMapSize),
+			0.0f,
+			1.0f
+		};
+
 		Skybox skybox;
 		skybox.Initialize(device, L"Shaders\\Skybox.hlsl");
 
@@ -217,8 +296,25 @@ int main()
 			material.roughnessFactor = mesh.GetRoughnessFactor();
 			material.useNormalMap = sceneSettings.useNormalMap ? 1.0f : 0.0f;
 			material.iblIntensity = sceneSettings.iblIntensity;
+			material.shadowBias = sceneSettings.shadowBias;
+			material.enableShadows = sceneSettings.enableShadows ? 1.0f : 0.0f;
 			context->UpdateSubresource(materialBuffer.Get(), 0, nullptr, &material, 0, 0);
 			mesh.Draw(context);
+		};
+
+		TransformBuffer transforms{};
+		const auto updateTransforms = [&](const DirectX::XMMATRIX& objectWorld,
+			const DirectX::XMMATRIX& viewProjection,
+			const DirectX::XMMATRIX& lightViewProjection)
+		{
+			DirectX::XMStoreFloat4x4(
+				&transforms.worldViewProjection,
+				DirectX::XMMatrixTranspose(objectWorld * viewProjection));
+			DirectX::XMStoreFloat4x4(&transforms.world, DirectX::XMMatrixTranspose(objectWorld));
+			DirectX::XMStoreFloat4x4(
+				&transforms.lightWorldViewProj,
+				DirectX::XMMatrixTranspose(objectWorld * lightViewProjection));
+			context->UpdateSubresource(transformBuffer.Get(), 0, nullptr, &transforms, 0, 0);
 		};
 
 		float rotation = 0.0f;
@@ -277,7 +373,26 @@ int main()
 				? DirectX::XMMatrixIdentity()
 				: DirectX::XMMatrixRotationY(rotation);
 			const DirectX::XMMATRIX viewProjection = camera.GetViewProjectionMatrix();
-			TransformBuffer transforms{};
+			const DirectX::XMFLOAT3 lightDirectionValues{
+				sceneSettings.lightDirection[0],
+				sceneSettings.lightDirection[1],
+				sceneSettings.lightDirection[2]
+			};
+			DirectX::XMVECTOR lightDirection = DirectX::XMLoadFloat3(&lightDirectionValues);
+			if (DirectX::XMVectorGetX(DirectX::XMVector3LengthSq(lightDirection)) < 1.0e-8f)
+			{
+				lightDirection = DirectX::XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
+			}
+			lightDirection = DirectX::XMVector3Normalize(lightDirection);
+			const DirectX::XMVECTOR worldUp = DirectX::XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
+			const DirectX::XMVECTOR lightUp = std::abs(DirectX::XMVectorGetX(DirectX::XMVector3Dot(lightDirection, worldUp))) > 0.99f
+				? DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f)
+				: worldUp;
+			const DirectX::XMVECTOR lightPosition = DirectX::XMVectorScale(lightDirection, 30.0f);
+			const DirectX::XMMATRIX lightView = DirectX::XMMatrixLookAtLH(lightPosition, DirectX::XMVectorZero(), lightUp);
+			const DirectX::XMMATRIX lightProjection = DirectX::XMMatrixOrthographicLH(32.0f, 32.0f, 0.1f, 80.0f);
+			const DirectX::XMMATRIX lightViewProjection = lightView * lightProjection;
+			const DirectX::XMMATRIX groundWorld = DirectX::XMMatrixIdentity();
 
 			graphics.BeginFrame(
 				sceneSettings.clearColor[0],
@@ -285,23 +400,41 @@ int main()
 				sceneSettings.clearColor[2],
 				sceneSettings.clearColor[3]);
 
+			ID3D11ShaderResourceView* nullShadowResource = nullptr;
+			context->PSSetShaderResources(3, 1, &nullShadowResource);
+			context->OMSetDepthStencilState(shadowDepthStencilState.Get(), 0);
+			context->OMSetRenderTargets(0, nullptr, shadowDepthStencilView.Get());
+			context->ClearDepthStencilView(shadowDepthStencilView.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
+			context->RSSetViewports(1, &shadowViewport);
+			context->VSSetConstantBuffers(0, 1, transformBuffer.GetAddressOf());
+			shadowDepthShader.Bind(context);
+
+			updateTransforms(groundWorld, viewProjection, lightViewProjection);
+			groundMesh.Draw(context);
+			updateTransforms(world, viewProjection, lightViewProjection);
+			if (modelLoaded)
+			{
+				for (const Mesh& mesh : model.meshes)
+				{
+					mesh.Draw(context);
+				}
+			}
+			else
+			{
+				fallbackCube.Draw(context);
+			}
+
+			graphics.BindMainRenderTargets();
+			context->PSSetShaderResources(3, 1, shadowShaderResourceView.GetAddressOf());
+			context->PSSetSamplers(1, 1, shadowSampler.GetAddressOf());
 			context->VSSetConstantBuffers(0, 1, transformBuffer.GetAddressOf());
 			context->PSSetConstantBuffers(1, 1, materialBuffer.GetAddressOf());
 			shader.Bind(context);
 
-			const DirectX::XMMATRIX groundWorld = DirectX::XMMatrixIdentity();
-			DirectX::XMStoreFloat4x4(
-				&transforms.worldViewProjection,
-				DirectX::XMMatrixTranspose(groundWorld * viewProjection));
-			DirectX::XMStoreFloat4x4(&transforms.world, DirectX::XMMatrixTranspose(groundWorld));
-			context->UpdateSubresource(transformBuffer.Get(), 0, nullptr, &transforms, 0, 0);
+			updateTransforms(groundWorld, viewProjection, lightViewProjection);
 			drawWithMaterial(groundMesh);
 
-			DirectX::XMStoreFloat4x4(
-				&transforms.worldViewProjection,
-				DirectX::XMMatrixTranspose(world * viewProjection));
-			DirectX::XMStoreFloat4x4(&transforms.world, DirectX::XMMatrixTranspose(world));
-			context->UpdateSubresource(transformBuffer.Get(), 0, nullptr, &transforms, 0, 0);
+			updateTransforms(world, viewProjection, lightViewProjection);
 			if (modelLoaded)
 			{
 				for (const Mesh& mesh : model.meshes)

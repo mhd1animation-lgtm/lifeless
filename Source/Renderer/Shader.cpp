@@ -145,6 +145,45 @@ void Shader::Initialize(ID3D11Device* device, const wchar_t* shaderPath)
 	m_inputLayout = std::move(inputLayout);
 }
 
+void Shader::InitializeDepthOnly(ID3D11Device* device, const wchar_t* shaderPath)
+{
+	if (device == nullptr || shaderPath == nullptr)
+	{
+		throw std::invalid_argument("Depth-only shader initialization requires a device and a shader file path.");
+	}
+
+	const Microsoft::WRL::ComPtr<ID3DBlob> vertexBytecode = CompileShader(shaderPath, "VSMain", "vs_5_0");
+	Microsoft::WRL::ComPtr<ID3D11VertexShader> vertexShader;
+	Microsoft::WRL::ComPtr<ID3D11InputLayout> inputLayout;
+	HRESULT result = device->CreateVertexShader(
+		vertexBytecode->GetBufferPointer(),
+		vertexBytecode->GetBufferSize(),
+		nullptr,
+		vertexShader.GetAddressOf());
+	if (FAILED(result))
+	{
+		throw std::runtime_error("Failed to create the Direct3D depth-only vertex shader.");
+	}
+
+	constexpr D3D11_INPUT_ELEMENT_DESC positionElement{
+		"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0
+	};
+	result = device->CreateInputLayout(
+		&positionElement,
+		1,
+		vertexBytecode->GetBufferPointer(),
+		vertexBytecode->GetBufferSize(),
+		inputLayout.GetAddressOf());
+	if (FAILED(result))
+	{
+		throw std::runtime_error("Failed to create the Direct3D depth-only vertex input layout.");
+	}
+
+	m_vertexShader = std::move(vertexShader);
+	m_pixelShader.Reset();
+	m_inputLayout = std::move(inputLayout);
+}
+
 void Shader::Bind(ID3D11DeviceContext* context) const
 {
 	if (context == nullptr)
