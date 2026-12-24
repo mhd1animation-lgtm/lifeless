@@ -22,7 +22,6 @@ namespace
 	struct SkyboxBuffer final
 	{
 		DirectX::XMFLOAT4X4 viewProjection;
-		DirectX::XMFLOAT4X4 inverseView;
 		DirectX::XMFLOAT3 lightDirection;
 		float pad0 = 0.0f;
 	};
@@ -211,9 +210,6 @@ void Skybox::Render(ID3D11DeviceContext* context, const Camera& camera, const Di
 	DirectX::XMStoreFloat4x4(
 		&constants.viewProjection,
 		DirectX::XMMatrixTranspose(viewMatrix * camera.GetProjectionMatrix()));
-	DirectX::XMStoreFloat4x4(
-		&constants.inverseView,
-		DirectX::XMMatrixTranspose(DirectX::XMMatrixInverse(nullptr, viewMatrix)));
 	constants.lightDirection = lightDirection;
 	context->UpdateSubresource(m_constantBuffer.Get(), 0, nullptr, &constants, 0, 0);
 
