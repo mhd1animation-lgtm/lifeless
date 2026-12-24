@@ -52,6 +52,12 @@ void Input::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
 			m_currentKeys[static_cast<std::size_t>(wParam)] = false;
 		}
 		break;
+	case WM_RBUTTONDOWN:
+		m_currentKeys[VK_RBUTTON] = true;
+		break;
+	case WM_RBUTTONUP:
+		m_currentKeys[VK_RBUTTON] = false;
+		break;
 	case WM_INPUT:
 		HandleRawInput(lParam);
 		break;

@@ -36,11 +36,11 @@ Camera::Camera(float aspectRatio)
 	LookAt(DirectX::XMFLOAT3{ 0.0f, 0.0f, 0.0f });
 }
 
-void Camera::Update(float deltaTime, const Input& input) noexcept
+void Camera::Update(float deltaTime, const Input& input, bool allowMouseLook) noexcept
 {
 	const float safeDeltaTime = std::max(deltaTime, 0.0f);
 
-	if (input.IsCursorLocked())
+	if (allowMouseLook && input.IsCursorLocked())
 	{
 		const float smoothing = 1.0f - std::exp(-12.0f * safeDeltaTime);
 		m_smoothedMouseDeltaX += (static_cast<float>(input.GetMouseDeltaX()) - m_smoothedMouseDeltaX) * smoothing;
@@ -63,12 +63,15 @@ void Camera::Update(float deltaTime, const Input& input) noexcept
 	const DirectX::XMVECTOR up = DirectX::XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
 
 	DirectX::XMVECTOR movement = DirectX::XMVectorZero();
-	if (IsKeyDown(input, 'W')) movement = DirectX::XMVectorAdd(movement, forward);
-	if (IsKeyDown(input, 'S')) movement = DirectX::XMVectorSubtract(movement, forward);
-	if (IsKeyDown(input, 'D')) movement = DirectX::XMVectorAdd(movement, right);
-	if (IsKeyDown(input, 'A')) movement = DirectX::XMVectorSubtract(movement, right);
-	if (IsKeyDown(input, VK_SPACE) || IsKeyDown(input, 'Q')) movement = DirectX::XMVectorAdd(movement, up);
-	if (IsControlDown(input) || IsKeyDown(input, 'E')) movement = DirectX::XMVectorSubtract(movement, up);
+	if (allowMouseLook)
+	{
+		if (IsKeyDown(input, 'W')) movement = DirectX::XMVectorAdd(movement, forward);
+		if (IsKeyDown(input, 'S')) movement = DirectX::XMVectorSubtract(movement, forward);
+		if (IsKeyDown(input, 'D')) movement = DirectX::XMVectorAdd(movement, right);
+		if (IsKeyDown(input, 'A')) movement = DirectX::XMVectorSubtract(movement, right);
+		if (IsKeyDown(input, VK_SPACE) || IsKeyDown(input, 'Q')) movement = DirectX::XMVectorAdd(movement, up);
+		if (IsControlDown(input) || IsKeyDown(input, 'E')) movement = DirectX::XMVectorSubtract(movement, up);
+	}
 
 	const float movementLength = DirectX::XMVectorGetX(DirectX::XMVector3Length(movement));
 	if (movementLength > 0.0f)
@@ -147,6 +150,11 @@ void Camera::SetAspectRatio(float aspect)
 		throw std::invalid_argument("Camera aspect ratio must be positive.");
 	}
 	m_aspectRatio = aspect;
+}
+
+float Camera::GetMoveSpeed() const noexcept
+{
+	return m_moveSpeed;
 }
 
 void Camera::SetMoveSpeed(float moveSpeed) noexcept

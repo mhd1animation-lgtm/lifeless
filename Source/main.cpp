@@ -1,11 +1,14 @@
 #include "Core/Input.h"
 #include "Core/Time.h"
 #include "Core/Window.h"
+#include "Assets/ModelLoader.h"
 #include "Renderer/Camera.h"
 #include "Renderer/DX11Context.h"
 #include "Renderer/Shader.h"
+#include "UI/DebugUI.h"
 
 #include <DirectXMath.h>
+#include <imgui.h>
 #include <d3d11.h>
 #include <wrl/client.h>
 
@@ -13,6 +16,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <iterator>
@@ -21,15 +25,18 @@
 
 namespace
 {
-	struct Vertex
-	{
-		DirectX::XMFLOAT3 position;
-		DirectX::XMFLOAT4 color;
-	};
-
 	struct TransformBuffer
 	{
 		DirectX::XMFLOAT4X4 worldViewProjection;
+		DirectX::XMFLOAT4X4 world;
+	};
+
+	struct DebugUIShutdownGuard final
+	{
+		~DebugUIShutdownGuard()
+		{
+			DebugUI::Shutdown();
+		}
 	};
 }
 
@@ -40,23 +47,26 @@ int main()
 		Window window(1280, 720, L"lifeless");
 		DX11Context graphics;
 		graphics.Initialize(window.GetHWND(), window.GetWidth(), window.GetHeight());
+		DebugUI::Init(window, graphics);
+		DebugUIShutdownGuard debugUIShutdownGuard;
 
 		ID3D11Device* device = graphics.GetDevice();
 		ID3D11DeviceContext* context = graphics.GetDeviceContext();
 		Shader shader;
 		shader.Initialize(device, L"Shaders\\BasicColor.hlsl");
 
-		const Vertex vertices[]{
-			{ { -1.0f, -1.0f, -1.0f }, { 1.0f, 0.0f, 0.0f, 1.0f } },
-			{ { -1.0f,  1.0f, -1.0f }, { 0.0f, 1.0f, 0.0f, 1.0f } },
-			{ {  1.0f,  1.0f, -1.0f }, { 0.0f, 0.0f, 1.0f, 1.0f } },
-			{ {  1.0f, -1.0f, -1.0f }, { 1.0f, 1.0f, 0.0f, 1.0f } },
-			{ { -1.0f, -1.0f,  1.0f }, { 1.0f, 0.0f, 1.0f, 1.0f } },
-			{ { -1.0f,  1.0f,  1.0f }, { 0.0f, 1.0f, 1.0f, 1.0f } },
-			{ {  1.0f,  1.0f,  1.0f }, { 1.0f, 1.0f, 1.0f, 1.0f } },
-			{ {  1.0f, -1.0f,  1.0f }, { 1.0f, 0.5f, 0.0f, 1.0f } }
+		const float cornerNormal = 0.577350269f;
+		const std::vector<Vertex> cubeVertices{
+			{ { -1.0f, -1.0f, -1.0f }, { -cornerNormal, -cornerNormal, -cornerNormal }, { 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f, 1.0f } },
+			{ { -1.0f,  1.0f, -1.0f }, { -cornerNormal,  cornerNormal, -cornerNormal }, { 0.0f, 1.0f }, { 0.0f, 1.0f, 0.0f, 1.0f } },
+			{ {  1.0f,  1.0f, -1.0f }, {  cornerNormal,  cornerNormal, -cornerNormal }, { 1.0f, 1.0f }, { 0.0f, 0.0f, 1.0f, 1.0f } },
+			{ {  1.0f, -1.0f, -1.0f }, {  cornerNormal, -cornerNormal, -cornerNormal }, { 1.0f, 0.0f }, { 1.0f, 1.0f, 0.0f, 1.0f } },
+			{ { -1.0f, -1.0f,  1.0f }, { -cornerNormal, -cornerNormal,  cornerNormal }, { 0.0f, 0.0f }, { 1.0f, 0.0f, 1.0f, 1.0f } },
+			{ { -1.0f,  1.0f,  1.0f }, { -cornerNormal,  cornerNormal,  cornerNormal }, { 0.0f, 1.0f }, { 0.0f, 1.0f, 1.0f, 1.0f } },
+			{ {  1.0f,  1.0f,  1.0f }, {  cornerNormal,  cornerNormal,  cornerNormal }, { 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f, 1.0f } },
+			{ {  1.0f, -1.0f,  1.0f }, {  cornerNormal, -cornerNormal,  cornerNormal }, { 1.0f, 0.0f }, { 1.0f, 0.5f, 0.0f, 1.0f } }
 		};
-		const std::uint16_t indices[]{
+		const std::vector<std::uint32_t> cubeIndices{
 			0, 1, 2, 0, 2, 3,
 			4, 7, 6, 4, 6, 5,
 			0, 4, 5, 0, 5, 1,
@@ -64,33 +74,11 @@ int main()
 			1, 5, 6, 1, 6, 2,
 			0, 3, 7, 0, 7, 4
 		};
-
-		D3D11_BUFFER_DESC vertexBufferDesc{};
-		vertexBufferDesc.ByteWidth = static_cast<UINT>(sizeof(vertices));
-		vertexBufferDesc.Usage = D3D11_USAGE_DEFAULT;
-		vertexBufferDesc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-		D3D11_SUBRESOURCE_DATA vertexData{};
-		vertexData.pSysMem = vertices;
-		Microsoft::WRL::ComPtr<ID3D11Buffer> vertexBuffer;
-		if (FAILED(device->CreateBuffer(&vertexBufferDesc, &vertexData, vertexBuffer.GetAddressOf())))
-		{
-			throw std::runtime_error("Failed to create the cube vertex buffer.");
-		}
-
-		D3D11_BUFFER_DESC indexBufferDesc{};
-		indexBufferDesc.ByteWidth = static_cast<UINT>(sizeof(indices));
-		indexBufferDesc.Usage = D3D11_USAGE_DEFAULT;
-		indexBufferDesc.BindFlags = D3D11_BIND_INDEX_BUFFER;
-		D3D11_SUBRESOURCE_DATA indexData{};
-		indexData.pSysMem = indices;
-		Microsoft::WRL::ComPtr<ID3D11Buffer> indexBuffer;
-		if (FAILED(device->CreateBuffer(&indexBufferDesc, &indexData, indexBuffer.GetAddressOf())))
-		{
-			throw std::runtime_error("Failed to create the cube index buffer.");
-		}
+		Mesh fallbackCube;
+		fallbackCube.Init(device, cubeVertices, cubeIndices);
 
 		std::vector<Vertex> groundVertices;
-		std::vector<std::uint16_t> groundIndices;
+		std::vector<std::uint32_t> groundIndices;
 		constexpr float groundHalfSize = 50.0f;
 		constexpr float groundCellSize = 5.0f;
 		constexpr int groundCellCount = 20;
@@ -109,43 +97,22 @@ int main()
 					? DirectX::XMFLOAT4{ 0.20f, 0.24f, 0.28f, 1.0f }
 					: DirectX::XMFLOAT4{ 0.10f, 0.14f, 0.16f, 1.0f };
 
-				const std::uint16_t firstIndex = static_cast<std::uint16_t>(groundVertices.size());
-				groundVertices.push_back({ { minX, -1.0f, minZ }, color });
-				groundVertices.push_back({ { minX, -1.0f, maxZ }, color });
-				groundVertices.push_back({ { maxX, -1.0f, minZ }, color });
-				groundVertices.push_back({ { maxX, -1.0f, maxZ }, color });
+				const std::uint32_t firstIndex = static_cast<std::uint32_t>(groundVertices.size());
+				groundVertices.push_back({ { minX, -1.0f, minZ }, { 0.0f, 1.0f, 0.0f }, { minX, minZ }, color });
+				groundVertices.push_back({ { minX, -1.0f, maxZ }, { 0.0f, 1.0f, 0.0f }, { minX, maxZ }, color });
+				groundVertices.push_back({ { maxX, -1.0f, minZ }, { 0.0f, 1.0f, 0.0f }, { maxX, minZ }, color });
+				groundVertices.push_back({ { maxX, -1.0f, maxZ }, { 0.0f, 1.0f, 0.0f }, { maxX, maxZ }, color });
 				groundIndices.push_back(firstIndex);
-				groundIndices.push_back(static_cast<std::uint16_t>(firstIndex + 1));
-				groundIndices.push_back(static_cast<std::uint16_t>(firstIndex + 2));
-				groundIndices.push_back(static_cast<std::uint16_t>(firstIndex + 1));
-				groundIndices.push_back(static_cast<std::uint16_t>(firstIndex + 3));
-				groundIndices.push_back(static_cast<std::uint16_t>(firstIndex + 2));
+				groundIndices.push_back(firstIndex + 1);
+				groundIndices.push_back(firstIndex + 2);
+				groundIndices.push_back(firstIndex + 1);
+				groundIndices.push_back(firstIndex + 3);
+				groundIndices.push_back(firstIndex + 2);
 			}
 		}
 
-		D3D11_BUFFER_DESC groundVertexBufferDesc{};
-		groundVertexBufferDesc.ByteWidth = static_cast<UINT>(groundVertices.size() * sizeof(Vertex));
-		groundVertexBufferDesc.Usage = D3D11_USAGE_DEFAULT;
-		groundVertexBufferDesc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-		D3D11_SUBRESOURCE_DATA groundVertexData{};
-		groundVertexData.pSysMem = groundVertices.data();
-		Microsoft::WRL::ComPtr<ID3D11Buffer> groundVertexBuffer;
-		if (FAILED(device->CreateBuffer(&groundVertexBufferDesc, &groundVertexData, groundVertexBuffer.GetAddressOf())))
-		{
-			throw std::runtime_error("Failed to create the ground vertex buffer.");
-		}
-
-		D3D11_BUFFER_DESC groundIndexBufferDesc{};
-		groundIndexBufferDesc.ByteWidth = static_cast<UINT>(groundIndices.size() * sizeof(std::uint16_t));
-		groundIndexBufferDesc.Usage = D3D11_USAGE_DEFAULT;
-		groundIndexBufferDesc.BindFlags = D3D11_BIND_INDEX_BUFFER;
-		D3D11_SUBRESOURCE_DATA groundIndexData{};
-		groundIndexData.pSysMem = groundIndices.data();
-		Microsoft::WRL::ComPtr<ID3D11Buffer> groundIndexBuffer;
-		if (FAILED(device->CreateBuffer(&groundIndexBufferDesc, &groundIndexData, groundIndexBuffer.GetAddressOf())))
-		{
-			throw std::runtime_error("Failed to create the ground index buffer.");
-		}
+		Mesh groundMesh;
+		groundMesh.Init(device, groundVertices, groundIndices);
 
 		D3D11_BUFFER_DESC transformBufferDesc{};
 		transformBufferDesc.ByteWidth = static_cast<UINT>(sizeof(TransformBuffer));
@@ -160,16 +127,47 @@ int main()
 		std::uint32_t renderWidth = window.GetWidth();
 		std::uint32_t renderHeight = window.GetHeight();
 		Camera camera(static_cast<float>(renderWidth) / static_cast<float>(renderHeight));
+		DebugUI::SceneSettings sceneSettings;
 		Time time;
 		Input& input = window.GetInput();
-		bool cursorLocked = true;
-		input.SetCursorLocked(cursorLocked, window.GetHWND());
+		const std::filesystem::path modelPath = "Assets/test_model.glb";
+		Model model;
+		bool modelLoaded = false;
+		std::string modelStatus;
+		std::error_code modelFileError;
+		if (std::filesystem::exists(modelPath, modelFileError))
+		{
+			try
+			{
+				model = LoadModel(modelPath, device);
+				modelLoaded = true;
+				modelStatus = "Assets/test_model.glb loaded";
+			}
+			catch (const std::exception& exception)
+			{
+				modelStatus = "Using fallback cube (model load failed)";
+				std::cerr << modelStatus << ": " << exception.what() << '\n';
+			}
+		}
+		else if (modelFileError)
+		{
+			modelStatus = "Using fallback cube (asset check failed)";
+			std::cerr << modelStatus << ": " << modelFileError.message() << '\n';
+		}
+		else
+		{
+			modelStatus = "Using fallback cube (file not found)";
+		}
+		const std::size_t meshCount = modelLoaded ? model.meshes.size() : 1;
+		std::size_t triangleCount = modelLoaded ? 0 : cubeIndices.size() / 3;
+		for (const Mesh& mesh : model.meshes)
+		{
+			triangleCount += mesh.GetIndexCount() / 3;
+		}
 
-		const UINT vertexStride = static_cast<UINT>(sizeof(Vertex));
-		constexpr UINT vertexOffset = 0;
-		context->IASetVertexBuffers(0, 1, vertexBuffer.GetAddressOf(), &vertexStride, &vertexOffset);
-		context->IASetIndexBuffer(indexBuffer.Get(), DXGI_FORMAT_R16_UINT, 0);
-		context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		bool cursorLocked = false;
+		input.SetCursorLocked(false, window.GetHWND());
+
 		context->VSSetConstantBuffers(0, 1, transformBuffer.GetAddressOf());
 		shader.Bind(context);
 
@@ -186,18 +184,32 @@ int main()
 
 			if (width == 0 || height == 0)
 			{
+				if (cursorLocked)
+				{
+					cursorLocked = false;
+					input.SetCursorLocked(false, window.GetHWND());
+				}
 				input.ResetFrameDeltas();
 				Sleep(10);
 				continue;
 			}
 
-			if (input.IsKeyPressed(VK_TAB))
+			DebugUI::BeginFrame(
+				camera,
+				time.GetFPS(),
+				time.GetDeltaTime() * 1000.0f,
+				sceneSettings,
+				cursorLocked,
+				modelStatus.c_str(),
+				meshCount,
+				triangleCount);
+			const bool allowMouseLook = input.IsKeyDown(VK_RBUTTON) && !ImGui::GetIO().WantCaptureMouse;
+			if (cursorLocked != allowMouseLook)
 			{
-				cursorLocked = !cursorLocked;
+				cursorLocked = allowMouseLook;
 				input.SetCursorLocked(cursorLocked, window.GetHWND());
 			}
-
-			camera.Update(time.GetDeltaTime(), input);
+			camera.Update(time.GetDeltaTime(), input, allowMouseLook);
 
 			if (width != renderWidth || height != renderHeight)
 			{
@@ -207,28 +219,44 @@ int main()
 				renderHeight = height;
 			}
 
-			rotation = std::fmod(rotation + time.GetDeltaTime(), DirectX::XM_2PI);
-			const DirectX::XMMATRIX world = DirectX::XMMatrixRotationY(rotation);
-			const DirectX::XMMATRIX worldViewProjection = world * camera.GetViewProjectionMatrix();
+			rotation = std::fmod(rotation + time.GetDeltaTime() * sceneSettings.cubeRotationSpeed, DirectX::XM_2PI);
+			const DirectX::XMMATRIX world = modelLoaded
+				? DirectX::XMMatrixIdentity()
+				: DirectX::XMMatrixRotationY(rotation);
+			const DirectX::XMMATRIX viewProjection = camera.GetViewProjectionMatrix();
 			TransformBuffer transforms{};
 
-			graphics.BeginFrame(0.06f, 0.12f, 0.18f, 1.0f);
+			graphics.BeginFrame(
+				sceneSettings.clearColor[0],
+				sceneSettings.clearColor[1],
+				sceneSettings.clearColor[2],
+				sceneSettings.clearColor[3]);
 
-			context->IASetVertexBuffers(0, 1, groundVertexBuffer.GetAddressOf(), &vertexStride, &vertexOffset);
-			context->IASetIndexBuffer(groundIndexBuffer.Get(), DXGI_FORMAT_R16_UINT, 0);
+			const DirectX::XMMATRIX groundWorld = DirectX::XMMatrixIdentity();
 			DirectX::XMStoreFloat4x4(
 				&transforms.worldViewProjection,
-				DirectX::XMMatrixTranspose(DirectX::XMMatrixIdentity() * camera.GetViewProjectionMatrix()));
+				DirectX::XMMatrixTranspose(groundWorld * viewProjection));
+			DirectX::XMStoreFloat4x4(&transforms.world, DirectX::XMMatrixTranspose(groundWorld));
 			context->UpdateSubresource(transformBuffer.Get(), 0, nullptr, &transforms, 0, 0);
-			context->DrawIndexed(static_cast<UINT>(groundIndices.size()), 0, 0);
+			groundMesh.Draw(context);
 
-			context->IASetVertexBuffers(0, 1, vertexBuffer.GetAddressOf(), &vertexStride, &vertexOffset);
-			context->IASetIndexBuffer(indexBuffer.Get(), DXGI_FORMAT_R16_UINT, 0);
 			DirectX::XMStoreFloat4x4(
 				&transforms.worldViewProjection,
-				DirectX::XMMatrixTranspose(worldViewProjection));
+				DirectX::XMMatrixTranspose(world * viewProjection));
+			DirectX::XMStoreFloat4x4(&transforms.world, DirectX::XMMatrixTranspose(world));
 			context->UpdateSubresource(transformBuffer.Get(), 0, nullptr, &transforms, 0, 0);
-			context->DrawIndexed(static_cast<UINT>(std::size(indices)), 0, 0);
+			if (modelLoaded)
+			{
+				for (const Mesh& mesh : model.meshes)
+				{
+					mesh.Draw(context);
+				}
+			}
+			else
+			{
+				fallbackCube.Draw(context);
+			}
+			DebugUI::Render();
 			graphics.EndFrame();
 			input.ResetFrameDeltas();
 		}

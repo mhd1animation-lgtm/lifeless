@@ -1,5 +1,7 @@
 #include "Window.h"
 
+#include "../UI/DebugUI.h"
+
 #include <stdexcept>
 
 namespace
@@ -114,6 +116,20 @@ std::uint32_t Window::GetHeight() const noexcept
 
 LRESULT CALLBACK Window::WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
+	if (message == WM_RBUTTONDOWN || message == WM_RBUTTONUP)
+	{
+		Window* window = reinterpret_cast<Window*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+		if (window != nullptr)
+		{
+			window->m_input.HandleMessage(message, wParam, lParam);
+		}
+	}
+
+	if (DebugUI::ProcessWin32Message(hwnd, message, wParam, lParam))
+	{
+		return TRUE;
+	}
+
 	Window* window = reinterpret_cast<Window*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
 
 	if (message == WM_NCCREATE)

@@ -1,0 +1,203 @@
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#pragma warning(push)
+#pragma warning(disable: 4996)
+#define CGLTF_IMPLEMENTATION
+#include <cgltf.h>
+#pragma warning(pop)
+
+#include "ModelLoader.h"
+
+#include <array>
+#include <cstdint>
+#include <limits>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace
+{
+	std::vector<std::uint32_t> BuildTriangleIndices(const cgltf_primitive& primitive, std::size_t vertexCount)
+	{
+		std::vector<std::uint32_t> sourceIndices;
+		const cgltf_size sourceIndexCount = primitive.indices != nullptr ? primitive.indices->count : vertexCount;
+		sourceIndices.reserve(sourceIndexCount);
+
+		for (cgltf_size index = 0; index < sourceIndexCount; ++index)
+		{
+			const cgltf_size value = primitive.indices != nullptr
+				? cgltf_accessor_read_index(primitive.indices, index)
+				: index;
+			if (value >= vertexCount || value > std::numeric_limits<std::uint32_t>::max())
+			{
+				throw std::runtime_error("glTF primitive contains an out-of-range index.");
+			}
+			sourceIndices.push_back(static_cast<std::uint32_t>(value));
+		}
+
+		std::vector<std::uint32_t> triangles;
+		switch (primitive.type)
+		{
+		case cgltf_primitive_type_triangles:
+			if (sourceIndices.size() % 3 != 0)
+			{
+				throw std::runtime_error("glTF triangle primitive has an invalid index count.");
+			}
+			triangles = std::move(sourceIndices);
+			break;
+		case cgltf_primitive_type_triangle_strip:
+			if (sourceIndices.size() >= 3)
+			{
+				triangles.reserve((sourceIndices.size() - 2) * 3);
+				for (std::size_t index = 2; index < sourceIndices.size(); ++index)
+				{
+					if ((index & 1U) == 0)
+					{
+						triangles.insert(triangles.end(), { sourceIndices[index - 2], sourceIndices[index - 1], sourceIndices[index] });
+					}
+					else
+					{
+						triangles.insert(triangles.end(), { sourceIndices[index - 1], sourceIndices[index - 2], sourceIndices[index] });
+					}
+				}
+			}
+			break;
+		case cgltf_primitive_type_triangle_fan:
+			if (sourceIndices.size() >= 3)
+			{
+				triangles.reserve((sourceIndices.size() - 2) * 3);
+				for (std::size_t index = 2; index < sourceIndices.size(); ++index)
+				{
+					triangles.insert(triangles.end(), { sourceIndices[0], sourceIndices[index - 1], sourceIndices[index] });
+				}
+			}
+			break;
+		default:
+			throw std::runtime_error("glTF primitive is not a triangle mesh.");
+		}
+
+		for (std::size_t index = 0; index < triangles.size(); index += 3)
+		{
+			std::swap(triangles[index + 1], triangles[index + 2]);
+		}
+		return triangles;
+	}
+
+	std::vector<Vertex> ReadVertices(const cgltf_primitive& primitive)
+	{
+		const cgltf_accessor* positions = cgltf_find_accessor(&primitive, cgltf_attribute_type_position, 0);
+		if (positions == nullptr || positions->count == 0 || positions->count > std::numeric_limits<std::uint32_t>::max())
+		{
+			throw std::runtime_error("glTF primitive is missing a valid POSITION attribute.");
+		}
+
+		const cgltf_accessor* normals = cgltf_find_accessor(&primitive, cgltf_attribute_type_normal, 0);
+		const cgltf_accessor* texcoords = cgltf_find_accessor(&primitive, cgltf_attribute_type_texcoord, 0);
+		const cgltf_accessor* colors = cgltf_find_accessor(&primitive, cgltf_attribute_type_color, 0);
+		if ((normals != nullptr && normals->count != positions->count)
+			|| (texcoords != nullptr && texcoords->count != positions->count)
+			|| (colors != nullptr && colors->count != positions->count))
+		{
+			throw std::runtime_error("glTF vertex attributes have inconsistent element counts.");
+		}
+
+		const cgltf_size colorComponentCount = colors != nullptr ? cgltf_num_components(colors->type) : 0;
+		if (colors != nullptr && colorComponentCount != 3 && colorComponentCount != 4)
+		{
+			throw std::runtime_error("glTF COLOR_0 must contain three or four components.");
+		}
+
+		std::vector<Vertex> vertices;
+		vertices.reserve(positions->count);
+		for (cgltf_size index = 0; index < positions->count; ++index)
+		{
+			std::array<float, 4> position{};
+			if (!cgltf_accessor_read_float(positions, index, position.data(), 3))
+			{
+				throw std::runtime_error("Failed to read glTF POSITION data.");
+			}
+
+			std::array<float, 4> normal{ 0.0f, 1.0f, 0.0f, 0.0f };
+			if (normals != nullptr && !cgltf_accessor_read_float(normals, index, normal.data(), 3))
+			{
+				throw std::runtime_error("Failed to read glTF NORMAL data.");
+			}
+
+			std::array<float, 4> uv{};
+			if (texcoords != nullptr && !cgltf_accessor_read_float(texcoords, index, uv.data(), 2))
+			{
+				throw std::runtime_error("Failed to read glTF TEXCOORD_0 data.");
+			}
+
+			std::array<float, 4> color{ 1.0f, 1.0f, 1.0f, 1.0f };
+			if (colors != nullptr && !cgltf_accessor_read_float(colors, index, color.data(), colorComponentCount))
+			{
+				throw std::runtime_error("Failed to read glTF COLOR_0 data.");
+			}
+
+			vertices.push_back({
+				{ position[0], position[1], -position[2] },
+				{ normal[0], normal[1], -normal[2] },
+				{ uv[0], uv[1] },
+				{ color[0], color[1], color[2], color[3] }
+			});
+		}
+		return vertices;
+	}
+}
+
+Model LoadModel(const std::filesystem::path& path, ID3D11Device* device)
+{
+	if (device == nullptr || path.empty())
+	{
+		throw std::invalid_argument("Model loading requires a device and a file path.");
+	}
+
+	cgltf_options options{};
+	cgltf_data* rawData = nullptr;
+	const std::string filePath = path.string();
+	const cgltf_result parseResult = cgltf_parse_file(&options, filePath.c_str(), &rawData);
+	std::unique_ptr<cgltf_data, decltype(&cgltf_free)> data(rawData, &cgltf_free);
+	if (parseResult != cgltf_result_success)
+	{
+		throw std::runtime_error("Failed to parse glTF file: " + filePath + " (cgltf result " + std::to_string(parseResult) + ").");
+	}
+
+	const cgltf_result bufferResult = cgltf_load_buffers(&options, data.get(), filePath.c_str());
+	if (bufferResult != cgltf_result_success)
+	{
+		throw std::runtime_error("Failed to load glTF buffers: " + filePath + " (cgltf result " + std::to_string(bufferResult) + ").");
+	}
+
+	Model model;
+	for (cgltf_size meshIndex = 0; meshIndex < data->meshes_count; ++meshIndex)
+	{
+		const cgltf_mesh& sourceMesh = data->meshes[meshIndex];
+		for (cgltf_size primitiveIndex = 0; primitiveIndex < sourceMesh.primitives_count; ++primitiveIndex)
+		{
+			const cgltf_primitive& primitive = sourceMesh.primitives[primitiveIndex];
+			std::vector<Vertex> vertices = ReadVertices(primitive);
+			std::vector<std::uint32_t> indices = BuildTriangleIndices(primitive, vertices.size());
+			if (indices.empty())
+			{
+				continue;
+			}
+
+			Mesh mesh;
+			mesh.Init(device, vertices, indices);
+			model.meshes.push_back(std::move(mesh));
+		}
+	}
+
+	if (model.meshes.empty())
+	{
+		throw std::runtime_error("glTF file contains no triangle meshes: " + filePath);
+	}
+	return model;
+}

@@ -1,0 +1,166 @@
+#include "DebugUI.h"
+
+#include "../Core/Window.h"
+#include "../Renderer/Camera.h"
+#include "../Renderer/DX11Context.h"
+
+#include <imgui.h>
+#include <imgui_impl_dx11.h>
+#include <imgui_impl_win32.h>
+
+#include <stdexcept>
+
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
+
+namespace
+{
+	bool g_win32Initialized = false;
+	bool g_dx11Initialized = false;
+
+	void ApplyPetroleumBlueStyle()
+	{
+		ImGui::StyleColorsDark();
+		ImGuiStyle& style = ImGui::GetStyle();
+		style.WindowRounding = 6.0f;
+		style.FrameRounding = 4.0f;
+		style.GrabRounding = 4.0f;
+		style.ScrollbarRounding = 4.0f;
+
+		ImVec4* colors = style.Colors;
+		colors[ImGuiCol_WindowBg] = ImVec4(0.035f, 0.075f, 0.105f, 0.96f);
+		colors[ImGuiCol_ChildBg] = ImVec4(0.045f, 0.090f, 0.125f, 1.0f);
+		colors[ImGuiCol_Border] = ImVec4(0.16f, 0.30f, 0.36f, 0.65f);
+		colors[ImGuiCol_FrameBg] = ImVec4(0.075f, 0.15f, 0.19f, 1.0f);
+		colors[ImGuiCol_FrameBgHovered] = ImVec4(0.10f, 0.25f, 0.30f, 1.0f);
+		colors[ImGuiCol_FrameBgActive] = ImVec4(0.11f, 0.32f, 0.38f, 1.0f);
+		colors[ImGuiCol_TitleBg] = ImVec4(0.035f, 0.075f, 0.105f, 1.0f);
+		colors[ImGuiCol_TitleBgActive] = ImVec4(0.055f, 0.14f, 0.18f, 1.0f);
+		colors[ImGuiCol_Header] = ImVec4(0.08f, 0.22f, 0.27f, 1.0f);
+		colors[ImGuiCol_HeaderHovered] = ImVec4(0.10f, 0.31f, 0.37f, 1.0f);
+		colors[ImGuiCol_HeaderActive] = ImVec4(0.12f, 0.38f, 0.44f, 1.0f);
+		colors[ImGuiCol_Button] = ImVec4(0.08f, 0.22f, 0.27f, 1.0f);
+		colors[ImGuiCol_ButtonHovered] = ImVec4(0.10f, 0.31f, 0.37f, 1.0f);
+		colors[ImGuiCol_ButtonActive] = ImVec4(0.12f, 0.38f, 0.44f, 1.0f);
+		colors[ImGuiCol_CheckMark] = ImVec4(0.30f, 0.78f, 0.78f, 1.0f);
+		colors[ImGuiCol_SliderGrab] = ImVec4(0.20f, 0.58f, 0.62f, 1.0f);
+		colors[ImGuiCol_SliderGrabActive] = ImVec4(0.30f, 0.78f, 0.78f, 1.0f);
+	}
+}
+
+namespace DebugUI
+{
+	void Init(const Window& window, const DX11Context& graphics)
+	{
+		if (ImGui::GetCurrentContext() != nullptr)
+		{
+			throw std::logic_error("DebugUI is already initialized.");
+		}
+
+		if (ImGui::CreateContext() == nullptr)
+		{
+			throw std::runtime_error("Failed to create the Dear ImGui context.");
+		}
+		ApplyPetroleumBlueStyle();
+
+		if (!ImGui_ImplWin32_Init(window.GetHWND()))
+		{
+			ImGui::DestroyContext();
+			throw std::runtime_error("Failed to initialize the Dear ImGui Win32 backend.");
+		}
+		g_win32Initialized = true;
+
+		if (!ImGui_ImplDX11_Init(graphics.GetDevice(), graphics.GetDeviceContext()))
+		{
+			ImGui_ImplWin32_Shutdown();
+			g_win32Initialized = false;
+			ImGui::DestroyContext();
+			throw std::runtime_error("Failed to initialize the Dear ImGui DirectX 11 backend.");
+		}
+		g_dx11Initialized = true;
+	}
+
+	void Shutdown() noexcept
+	{
+		if (g_dx11Initialized)
+		{
+			ImGui_ImplDX11_Shutdown();
+			g_dx11Initialized = false;
+		}
+		if (g_win32Initialized)
+		{
+			ImGui_ImplWin32_Shutdown();
+			g_win32Initialized = false;
+		}
+		if (ImGui::GetCurrentContext() != nullptr)
+		{
+			ImGui::DestroyContext();
+		}
+	}
+
+	void BeginFrame(
+		Camera& camera,
+		float fps,
+		float frameTimeMilliseconds,
+		SceneSettings& sceneSettings,
+		bool cursorLocked,
+		const char* modelStatus,
+		std::size_t meshCount,
+		std::size_t triangleCount)
+	{
+		if (!g_win32Initialized || !g_dx11Initialized)
+		{
+			throw std::logic_error("DebugUI must be initialized before beginning a frame.");
+		}
+
+		ImGui_ImplDX11_NewFrame();
+		ImGui_ImplWin32_NewFrame();
+		ImGui::NewFrame();
+
+		ImGui::SetNextWindowPos(ImVec2(16.0f, 16.0f), ImGuiCond_FirstUseEver);
+		ImGui::SetNextWindowSize(ImVec2(360.0f, 430.0f), ImGuiCond_FirstUseEver);
+		ImGui::Begin("Engine Debug");
+		ImGui::Text("FPS: %.1f", fps);
+		ImGui::Text("Frame time: %.3f ms", frameTimeMilliseconds);
+		ImGui::Separator();
+
+		float moveSpeed = camera.GetMoveSpeed();
+		if (ImGui::SliderFloat("Camera move speed", &moveSpeed, 0.1f, 20.0f, "%.1f m/s"))
+		{
+			camera.SetMoveSpeed(moveSpeed);
+		}
+
+		ImGui::SliderFloat("Fallback cube rotation speed", &sceneSettings.cubeRotationSpeed, 0.0f, 4.0f, "%.2f rad/s");
+		ImGui::ColorEdit4("Clear/background color", sceneSettings.clearColor);
+		ImGui::Separator();
+		ImGui::TextUnformatted("Lighting");
+		ImGui::TextDisabled("Directional Lambert shading with ambient fill");
+		ImGui::Separator();
+		ImGui::Text("Model: %s", modelStatus);
+		ImGui::Text("Meshes: %zu | Triangles: %zu", meshCount, triangleCount);
+		ImGui::Separator();
+		ImGui::TextDisabled("Mouse look: %s", cursorLocked ? "locked" : "unlocked");
+		ImGui::TextDisabled("Hold Right-Click to look around (WASD to move)");
+		ImGui::End();
+	}
+
+	void Render()
+	{
+		if (!g_dx11Initialized)
+		{
+			throw std::logic_error("DebugUI must be initialized before rendering.");
+		}
+
+		ImGui::Render();
+		ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+	}
+
+	bool ProcessWin32Message(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+	{
+		if (!g_win32Initialized || ImGui::GetCurrentContext() == nullptr)
+		{
+			return false;
+		}
+
+		return ImGui_ImplWin32_WndProcHandler(hwnd, message, wParam, lParam);
+	}
+}

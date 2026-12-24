@@ -9,7 +9,7 @@ class Camera final
 public:
 	explicit Camera(float aspectRatio = 16.0f / 9.0f);
 
-	void Update(float deltaTime, const Input& input) noexcept;
+	void Update(float deltaTime, const Input& input, bool allowMouseLook = true) noexcept;
 
 	DirectX::XMMATRIX GetViewMatrix() const noexcept;
 	DirectX::XMMATRIX GetProjectionMatrix() const noexcept;
@@ -20,6 +20,7 @@ public:
 	void SetPosition(const DirectX::XMFLOAT3& position) noexcept;
 	void LookAt(const DirectX::XMFLOAT3& target);
 	void SetAspectRatio(float aspect);
+	float GetMoveSpeed() const noexcept;
 	void SetMoveSpeed(float moveSpeed) noexcept;
 	void SetMouseSensitivity(float mouseSensitivity) noexcept;
 
