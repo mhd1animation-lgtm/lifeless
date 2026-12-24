@@ -40,11 +40,13 @@ public:
 
 	uint32_t CreateStaticBox(
 		DirectX::XMFLOAT3 position,
-		DirectX::XMFLOAT3 halfExtents);
+		DirectX::XMFLOAT3 halfExtents,
+		DirectX::XMFLOAT3 rotationDegrees = {});
 	uint32_t CreateDynamicBox(
 		DirectX::XMFLOAT3 position,
 		DirectX::XMFLOAT3 halfExtents,
-		float mass = 1.0f);
+		float mass = 1.0f,
+		DirectX::XMFLOAT3 rotationDegrees = {});
 	bool CreateCharacter(DirectX::XMFLOAT3 startPos, float height = 1.8f, float radius = 0.35f);
 	void UpdateCharacter(float deltaTime, DirectX::XMFLOAT3 moveInput, bool jumpRequested);
 	DirectX::XMFLOAT3 GetCharacterPosition() const;

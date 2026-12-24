@@ -327,7 +327,9 @@ int main()
 			entity.hasPhysics = true;
 			entity.physicsBodyId = physicsWorld.CreateDynamicBox(
 				entity.GetPhysicsBodyPosition(),
-				entity.colliderHalfExtents);
+				entity.colliderHalfExtents,
+				1.0f,
+				entity.transform.rotation);
 		};
 
 		Transform centerTransform;

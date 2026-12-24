@@ -11,6 +11,7 @@ struct Model;
 struct Entity final
 {
 	std::string name;
+	std::string modelPath;
 	Transform transform;
 	std::shared_ptr<Model> model;
 	bool visible = true;

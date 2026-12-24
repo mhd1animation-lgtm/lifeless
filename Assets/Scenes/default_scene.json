@@ -1,0 +1,141 @@
+{
+    "entities": [
+        {
+            "castShadows": true,
+            "modelPath": "Assets\\test_model.glb",
+            "name": "King_Center",
+            "physics": {
+                "colliderHalfExtents": [
+                    1.0191946029663086,
+                    2.3141837120056152,
+                    1.0166347026824951
+                ],
+                "colliderOffset": [
+                    0.0,
+                    2.3141837120056152,
+                    0.0
+                ],
+                "hasPhysics": true,
+                "isStatic": false
+            },
+            "transform": {
+                "position": [
+                    -4.7079644203186035,
+                    -1.0251998901367188e-05,
+                    20.478607177734375
+                ],
+                "rotation": [
+                    0.0005616142880171537,
+                    -67.78823852539063,
+                    1.4497715710604098e-05
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "modelPath": "Assets\\test_model.glb",
+            "name": "King_Left",
+            "physics": {
+                "colliderHalfExtents": [
+                    1.0191946029663086,
+                    2.3141837120056152,
+                    1.0166347026824951
+                ],
+                "colliderOffset": [
+                    0.0,
+                    2.3141837120056152,
+                    0.0
+                ],
+                "hasPhysics": true,
+                "isStatic": false
+            },
+            "transform": {
+                "position": [
+                    -2.76955509185791,
+                    -4.76837158203125e-06,
+                    1.4820199012756348
+                ],
+                "rotation": [
+                    -0.00021482212468981743,
+                    -9.632527351379395,
+                    5.656583743984811e-05
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "modelPath": "Assets\\test_model.glb",
+            "name": "King_Right",
+            "physics": {
+                "colliderHalfExtents": [
+                    0.9172751307487488,
+                    2.0827653408050537,
+                    0.9149712324142456
+                ],
+                "colliderOffset": [
+                    0.0,
+                    2.0827653408050537,
+                    0.0
+                ],
+                "hasPhysics": true,
+                "isStatic": false
+            },
+            "transform": {
+                "position": [
+                    3.5825767517089844,
+                    -0.01900935173034668,
+                    1.188063383102417
+                ],
+                "rotation": [
+                    -0.024545975029468536,
+                    30.97887420654297,
+                    -0.00014926656149327755
+                ],
+                "scale": [
+                    0.8999999761581421,
+                    0.8999999761581421,
+                    0.8999999761581421
+                ]
+            },
+            "visible": true
+        }
+    ],
+    "lighting": {
+        "ambientIntensity": 0.15000000596046448,
+        "enableShadows": true,
+        "enableSkybox": true,
+        "iblIntensity": 0.699999988079071,
+        "lightColor": [
+            1.0,
+            0.9599999785423279,
+            0.8999999761581421
+        ],
+        "lightDirection": [
+            -0.4000000059604645,
+            0.800000011920929,
+            -0.5
+        ],
+        "lightIntensity": 4.0,
+        "shadowBias": 0.0020000000949949026
+    },
+    "player": {
+        "position": [
+            -1.3551898002624512,
+            9.872019290924072e-08,
+            -7.224981307983398
+        ]
+    },
+    "version": 1
+}

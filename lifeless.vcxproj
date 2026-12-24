@@ -56,7 +56,7 @@
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;JPH_OBJECT_STREAM;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)External\imgui;$(ProjectDir)External\imgui\backends;$(ProjectDir)External\cgltf;$(ProjectDir)External\stb;$(ProjectDir)External\JoltPhysics;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)External\imgui;$(ProjectDir)External\imgui\backends;$(ProjectDir)External\cgltf;$(ProjectDir)External\stb;$(ProjectDir)External\JoltPhysics;$(ProjectDir)External;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -76,7 +76,7 @@
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;JPH_OBJECT_STREAM;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)External\imgui;$(ProjectDir)External\imgui\backends;$(ProjectDir)External\cgltf;$(ProjectDir)External\stb;$(ProjectDir)External\JoltPhysics;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)External\imgui;$(ProjectDir)External\imgui\backends;$(ProjectDir)External\cgltf;$(ProjectDir)External\stb;$(ProjectDir)External\JoltPhysics;$(ProjectDir)External;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -109,6 +109,8 @@
     <ClInclude Include="Source\Renderer\Skybox.h" />
     <ClInclude Include="Source\Scene\Entity.h" />
     <ClInclude Include="Source\Scene\Scene.h" />
+    <ClInclude Include="Source\Scene\SceneSerializer.h" />
+    <ClInclude Include="External\nlohmann\json.hpp" />
     <ClInclude Include="Source\Scene\Transform.h" />
     <ClInclude Include="Source\UI\DebugUI.h" />
   </ItemGroup>
@@ -274,6 +276,7 @@
     <ClCompile Include="External\imgui\imgui.cpp" />
     <ClCompile Include="Source\Renderer\Skybox.cpp" />
     <ClCompile Include="Source\Scene\Scene.cpp" />
+    <ClCompile Include="Source\Scene\SceneSerializer.cpp" />
     <ClCompile Include="Source\UI\DebugUI.cpp" />
   </ItemGroup>
   <ItemGroup>

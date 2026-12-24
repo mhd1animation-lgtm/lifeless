@@ -19,6 +19,7 @@ public:
 	std::shared_ptr<Model> LoadModel(const std::filesystem::path& path);
 	Entity& AddEntity(Entity entity);
 	Entity& AddEntity(std::string name, std::shared_ptr<Model> model, const Transform& transform = {});
+	void ClearEntities() noexcept;
 	void Clear() noexcept;
 
 	std::vector<Entity>& GetEntities() noexcept;

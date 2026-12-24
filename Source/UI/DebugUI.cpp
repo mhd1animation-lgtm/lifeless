@@ -6,6 +6,7 @@
 #include "../Renderer/Camera.h"
 #include "../Renderer/DX11Context.h"
 #include "../Scene/Scene.h"
+#include "../Scene/SceneSerializer.h"
 #include "../Physics/PhysicsWorld.h"
 
 #include <imgui.h>
@@ -292,6 +293,16 @@ namespace DebugUI
 		if (ImGui::Button("Drop / Reset Entities"))
 		{
 			ResetDynamicEntities(scene, physicsWorld);
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Save Scene"))
+		{
+			SceneSerializer::Save(scene, sceneSettings, playerController);
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Load Scene"))
+		{
+			SceneSerializer::Load(scene, physicsWorld, sceneSettings, playerController);
 		}
 		ImGui::SameLine();
 		const float badgeStart = ImGui::GetWindowWidth() - 330.0f;

@@ -35,6 +35,17 @@ std::shared_ptr<Model> Scene::LoadModel(const std::filesystem::path& path)
 
 Entity& Scene::AddEntity(Entity entity)
 {
+	if (entity.model && entity.modelPath.empty())
+	{
+		for (const auto& [path, model] : m_models)
+		{
+			if (model == entity.model)
+			{
+				entity.modelPath = path;
+				break;
+			}
+		}
+	}
 	m_entities.push_back(std::move(entity));
 	return m_entities.back();
 }
@@ -48,9 +59,14 @@ Entity& Scene::AddEntity(std::string name, std::shared_ptr<Model> model, const T
 	return AddEntity(std::move(entity));
 }
 
-void Scene::Clear() noexcept
+void Scene::ClearEntities() noexcept
 {
 	m_entities.clear();
+}
+
+void Scene::Clear() noexcept
+{
+	ClearEntities();
 	m_models.clear();
 }
 

@@ -284,7 +284,10 @@ RaycastHit PhysicsWorld::Raycast(const DirectX::XMFLOAT3& origin, const DirectX:
 	return result;
 }
 
-uint32_t PhysicsWorld::CreateStaticBox(DirectX::XMFLOAT3 position, DirectX::XMFLOAT3 halfExtents)
+uint32_t PhysicsWorld::CreateStaticBox(
+	DirectX::XMFLOAT3 position,
+	DirectX::XMFLOAT3 halfExtents,
+	DirectX::XMFLOAT3 rotationDegrees)
 {
 	JPH::BoxShapeSettings shapeSettings(JPH::Vec3(halfExtents.x, halfExtents.y, halfExtents.z));
 	JPH::ShapeSettings::ShapeResult shapeResult = shapeSettings.Create();
@@ -293,10 +296,14 @@ uint32_t PhysicsWorld::CreateStaticBox(DirectX::XMFLOAT3 position, DirectX::XMFL
 		return 0xFFFFFFFFu;
 	}
 
+	const JPH::Quat rotation = JPH::Quat::sEulerAngles(JPH::Vec3(
+		DirectX::XMConvertToRadians(rotationDegrees.x),
+		DirectX::XMConvertToRadians(rotationDegrees.y),
+		DirectX::XMConvertToRadians(rotationDegrees.z)));
 	JPH::BodyCreationSettings settings(
 		shapeResult.Get(),
 		JPH::RVec3(position.x, position.y, position.z),
-		JPH::Quat::sIdentity(),
+		rotation,
 		JPH::EMotionType::Static,
 		Layers::NonMoving);
 
@@ -308,7 +315,11 @@ uint32_t PhysicsWorld::CreateStaticBox(DirectX::XMFLOAT3 position, DirectX::XMFL
 	return bodyId.IsInvalid() ? 0xFFFFFFFFu : ToUint32(bodyId);
 }
 
-uint32_t PhysicsWorld::CreateDynamicBox(DirectX::XMFLOAT3 position, DirectX::XMFLOAT3 halfExtents, float mass)
+uint32_t PhysicsWorld::CreateDynamicBox(
+	DirectX::XMFLOAT3 position,
+	DirectX::XMFLOAT3 halfExtents,
+	float mass,
+	DirectX::XMFLOAT3 rotationDegrees)
 {
 	JPH::BoxShapeSettings shapeSettings(JPH::Vec3(halfExtents.x, halfExtents.y, halfExtents.z));
 	JPH::ShapeSettings::ShapeResult shapeResult = shapeSettings.Create();
@@ -317,10 +328,14 @@ uint32_t PhysicsWorld::CreateDynamicBox(DirectX::XMFLOAT3 position, DirectX::XMF
 		return 0xFFFFFFFFu;
 	}
 
+	const JPH::Quat rotation = JPH::Quat::sEulerAngles(JPH::Vec3(
+		DirectX::XMConvertToRadians(rotationDegrees.x),
+		DirectX::XMConvertToRadians(rotationDegrees.y),
+		DirectX::XMConvertToRadians(rotationDegrees.z)));
 	JPH::BodyCreationSettings settings(
 		shapeResult.Get(),
 		JPH::RVec3(position.x, position.y, position.z),
-		JPH::Quat::sIdentity(),
+		rotation,
 		JPH::EMotionType::Dynamic,
 		Layers::Moving);
 	settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
