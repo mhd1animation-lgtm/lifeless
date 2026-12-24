@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Input.h"
+
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -19,8 +21,10 @@ public:
 	Window(const Window&) = delete;
 	Window& operator=(const Window&) = delete;
 
-	bool ProcessMessages() const;
+	bool ProcessMessages();
 	HWND GetHWND() const noexcept;
+	Input& GetInput() noexcept;
+	const Input& GetInput() const noexcept;
 	std::uint32_t GetWidth() const noexcept;
 	std::uint32_t GetHeight() const noexcept;
 
@@ -31,4 +35,5 @@ private:
 	HWND m_hwnd = nullptr;
 	std::uint32_t m_width = 0;
 	std::uint32_t m_height = 0;
+	Input m_input;
 };

@@ -55,6 +55,7 @@ Window::Window(std::uint32_t width, std::uint32_t height, const wchar_t* title)
 		throw std::runtime_error("Failed to create the window.");
 	}
 
+	m_input.Initialize(m_hwnd);
 	ShowWindow(m_hwnd, SW_SHOW);
 	UpdateWindow(m_hwnd);
 }
@@ -63,12 +64,13 @@ Window::~Window()
 {
 	if (m_hwnd != nullptr)
 	{
+		m_input.SetCursorLocked(false, m_hwnd);
 		DestroyWindow(m_hwnd);
 		UnregisterClassW(WINDOW_CLASS_NAME, m_instance);
 	}
 }
 
-bool Window::ProcessMessages() const
+bool Window::ProcessMessages()
 {
 	MSG message{};
 	while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
@@ -88,6 +90,16 @@ bool Window::ProcessMessages() const
 HWND Window::GetHWND() const noexcept
 {
 	return m_hwnd;
+}
+
+Input& Window::GetInput() noexcept
+{
+	return m_input;
+}
+
+const Input& Window::GetInput() const noexcept
+{
+	return m_input;
 }
 
 std::uint32_t Window::GetWidth() const noexcept
@@ -120,10 +132,14 @@ LRESULT CALLBACK Window::WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPAR
 			window->m_height = static_cast<std::uint32_t>(HIWORD(lParam));
 			return 0;
 		case WM_KEYDOWN:
-			if (wParam == VK_ESCAPE)
+		case WM_KEYUP:
+		case WM_SYSKEYDOWN:
+		case WM_SYSKEYUP:
+		case WM_INPUT:
+			window->m_input.HandleMessage(message, wParam, lParam);
+			if (message == WM_KEYDOWN && wParam == VK_ESCAPE)
 			{
 				PostMessageW(hwnd, WM_CLOSE, 0, 0);
-				return 0;
 			}
 			break;
 		case WM_DESTROY:
