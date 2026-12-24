@@ -102,9 +102,11 @@ namespace
 		const cgltf_accessor* normals = cgltf_find_accessor(&primitive, cgltf_attribute_type_normal, 0);
 		const cgltf_accessor* texcoords = cgltf_find_accessor(&primitive, cgltf_attribute_type_texcoord, 0);
 		const cgltf_accessor* colors = cgltf_find_accessor(&primitive, cgltf_attribute_type_color, 0);
+		const cgltf_accessor* tangents = cgltf_find_accessor(&primitive, cgltf_attribute_type_tangent, 0);
 		if ((normals != nullptr && normals->count != positions->count)
 			|| (texcoords != nullptr && texcoords->count != positions->count)
-			|| (colors != nullptr && colors->count != positions->count))
+			|| (colors != nullptr && colors->count != positions->count)
+			|| (tangents != nullptr && tangents->count != positions->count))
 		{
 			throw std::runtime_error("glTF vertex attributes have inconsistent element counts.");
 		}
@@ -113,6 +115,10 @@ namespace
 		if (colors != nullptr && colorComponentCount != 3 && colorComponentCount != 4)
 		{
 			throw std::runtime_error("glTF COLOR_0 must contain three or four components.");
+		}
+		if (tangents != nullptr && cgltf_num_components(tangents->type) != 4)
+		{
+			throw std::runtime_error("glTF TANGENT must contain four components.");
 		}
 
 		std::vector<Vertex> vertices;
@@ -143,14 +149,45 @@ namespace
 				throw std::runtime_error("Failed to read glTF COLOR_0 data.");
 			}
 
+			std::array<float, 4> tangent{ 1.0f, 0.0f, 0.0f, 1.0f };
+			if (tangents != nullptr && !cgltf_accessor_read_float(tangents, index, tangent.data(), 4))
+			{
+				throw std::runtime_error("Failed to read glTF TANGENT data.");
+			}
+
 			vertices.push_back({
 				{ position[0], position[1], -position[2] },
 				{ normal[0], normal[1], -normal[2] },
 				{ uv[0], uv[1] },
-				{ color[0], color[1], color[2], color[3] }
+				{ color[0], color[1], color[2], color[3] },
+				{ tangent[0], tangent[1], -tangent[2], -tangent[3] }
 			});
 		}
 		return vertices;
+	}
+
+	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> LoadEmbeddedTexture(
+		ID3D11Device* device,
+		const cgltf_texture* texture,
+		TextureLoader::ColorSpace colorSpace,
+		const char* textureRole)
+	{
+		if (texture == nullptr || texture->image == nullptr || texture->image->buffer_view == nullptr)
+		{
+			throw std::runtime_error(std::string("glTF ") + textureRole + " texture is not embedded in a buffer view.");
+		}
+
+		const cgltf_buffer_view& bufferView = *texture->image->buffer_view;
+		if (bufferView.buffer == nullptr
+			|| bufferView.buffer->data == nullptr
+			|| bufferView.offset > bufferView.buffer->size
+			|| bufferView.size > bufferView.buffer->size - bufferView.offset)
+		{
+			throw std::runtime_error(std::string("glTF ") + textureRole + " image buffer view is invalid.");
+		}
+
+		const auto* imageBytes = static_cast<const unsigned char*>(bufferView.buffer->data) + bufferView.offset;
+		return TextureLoader::CreateFromMemory(device, imageBytes, bufferView.size, colorSpace);
 	}
 }
 
@@ -194,29 +231,39 @@ Model LoadModel(const std::filesystem::path& path, ID3D11Device* device)
 			Mesh mesh;
 			mesh.Init(device, vertices, indices);
 			const cgltf_material* material = primitive.material;
-			if (material != nullptr && material->has_pbr_metallic_roughness)
+			if (material != nullptr)
 			{
-				const cgltf_texture* texture = material->pbr_metallic_roughness.base_color_texture.texture;
-				if (texture != nullptr)
+				if (material->has_pbr_metallic_roughness)
 				{
-					const cgltf_image* image = texture->image;
-					if (image == nullptr || image->buffer_view == nullptr)
+					const cgltf_pbr_metallic_roughness& pbr = material->pbr_metallic_roughness;
+					mesh.SetMaterialFactors(
+						{ pbr.base_color_factor[0], pbr.base_color_factor[1], pbr.base_color_factor[2], pbr.base_color_factor[3] },
+						pbr.metallic_factor,
+						pbr.roughness_factor);
+					if (pbr.base_color_texture.texture != nullptr)
 					{
-						throw std::runtime_error("glTF base color texture is not embedded in a buffer view.");
+						mesh.SetBaseColorTexture(LoadEmbeddedTexture(
+							device,
+							pbr.base_color_texture.texture,
+							TextureLoader::ColorSpace::SRgb,
+							"base color"));
 					}
-
-					const cgltf_buffer_view& bufferView = *image->buffer_view;
-					if (bufferView.buffer == nullptr
-						|| bufferView.buffer->data == nullptr
-						|| bufferView.offset > bufferView.buffer->size
-						|| bufferView.size > bufferView.buffer->size - bufferView.offset)
+					if (pbr.metallic_roughness_texture.texture != nullptr)
 					{
-						throw std::runtime_error("glTF base color image buffer view is invalid.");
+						mesh.SetMetallicRoughnessTexture(LoadEmbeddedTexture(
+							device,
+							pbr.metallic_roughness_texture.texture,
+							TextureLoader::ColorSpace::Linear,
+							"metallic-roughness"));
 					}
-
-					const auto* imageBytes = static_cast<const unsigned char*>(bufferView.buffer->data) + bufferView.offset;
-					auto baseColorSRV = TextureLoader::CreateFromMemory(device, imageBytes, bufferView.size);
-					mesh.SetBaseColorTexture(std::move(baseColorSRV));
+				}
+				if (material->normal_texture.texture != nullptr)
+				{
+					mesh.SetNormalTexture(LoadEmbeddedTexture(
+						device,
+						material->normal_texture.texture,
+						TextureLoader::ColorSpace::Linear,
+						"normal"));
 				}
 			}
 			model.meshes.push_back(std::move(mesh));

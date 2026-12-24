@@ -25,4 +25,6 @@ namespace TextureLoader
 		std::size_t imageByteCount,
 		ColorSpace colorSpace = ColorSpace::SRgb);
 	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> CreateWhiteFallback(ID3D11Device* device);
+	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> CreateFlatNormalFallback(ID3D11Device* device);
+	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> CreateDefaultMetallicRoughnessFallback(ID3D11Device* device);
 }

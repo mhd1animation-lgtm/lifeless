@@ -106,7 +106,9 @@ namespace DebugUI
 		const char* modelStatus,
 		std::size_t meshCount,
 		std::size_t triangleCount,
-		std::size_t texturedMeshCount)
+		std::size_t baseColorTextureCount,
+		std::size_t normalTextureCount,
+		std::size_t metallicRoughnessTextureCount)
 	{
 		if (!g_win32Initialized || !g_dx11Initialized)
 		{
@@ -133,12 +135,18 @@ namespace DebugUI
 		ImGui::SliderFloat("Fallback cube rotation speed", &sceneSettings.cubeRotationSpeed, 0.0f, 4.0f, "%.2f rad/s");
 		ImGui::ColorEdit4("Clear/background color", sceneSettings.clearColor);
 		ImGui::Separator();
-		ImGui::TextUnformatted("Lighting");
-		ImGui::TextDisabled("Directional Lambert shading with ambient fill");
+		ImGui::TextUnformatted("PBR Lighting");
+		ImGui::SliderFloat3("Light direction", sceneSettings.lightDirection, -1.0f, 1.0f);
+		ImGui::ColorEdit3("Light color", sceneSettings.lightColor);
+		ImGui::SliderFloat("Light intensity", &sceneSettings.lightIntensity, 0.0f, 20.0f);
+		ImGui::SliderFloat("Ambient intensity", &sceneSettings.ambientIntensity, 0.0f, 2.0f);
+		ImGui::Checkbox("Use Normal Map", &sceneSettings.useNormalMap);
 		ImGui::Separator();
 		ImGui::Text("Model: %s", modelStatus);
 		ImGui::Text("Meshes: %zu | Triangles: %zu", meshCount, triangleCount);
-		ImGui::Text("Base color textures: %zu / %zu meshes", texturedMeshCount, meshCount);
+		ImGui::Text("Base color textures: %zu", baseColorTextureCount);
+		ImGui::Text("Normal textures: %zu", normalTextureCount);
+		ImGui::Text("Metallic/roughness textures: %zu", metallicRoughnessTextureCount);
 		ImGui::Separator();
 		ImGui::TextDisabled("Mouse look: %s", cursorLocked ? "locked" : "unlocked");
 		ImGui::TextDisabled("Hold Right-Click to look around (WASD to move)");

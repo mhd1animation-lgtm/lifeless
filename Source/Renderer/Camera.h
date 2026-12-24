@@ -16,6 +16,7 @@ public:
 	DirectX::XMMATRIX GetViewProjectionMatrix() const noexcept;
 	DirectX::XMVECTOR GetForwardVector() const noexcept;
 	DirectX::XMVECTOR GetRightVector() const noexcept;
+	const DirectX::XMFLOAT3& GetPosition() const noexcept;
 
 	void SetPosition(const DirectX::XMFLOAT3& position) noexcept;
 	void LookAt(const DirectX::XMFLOAT3& target);

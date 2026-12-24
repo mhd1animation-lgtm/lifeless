@@ -2,6 +2,7 @@
 
 #include "../Assets/TextureLoader.h"
 
+#include <iterator>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -57,13 +58,22 @@ void Mesh::Init(ID3D11Device* device, const std::vector<Vertex>& vertices, const
 		throw std::runtime_error("Failed to create the mesh texture sampler.");
 	}
 	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> baseColorSRV = TextureLoader::CreateWhiteFallback(device);
+	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> normalSRV = TextureLoader::CreateFlatNormalFallback(device);
+	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> metallicRoughnessSRV = TextureLoader::CreateDefaultMetallicRoughnessFallback(device);
 
 	m_vertexBuffer = std::move(vertexBuffer);
 	m_indexBuffer = std::move(indexBuffer);
 	m_baseColorSRV = std::move(baseColorSRV);
+	m_normalSRV = std::move(normalSRV);
+	m_metallicRoughnessSRV = std::move(metallicRoughnessSRV);
 	m_samplerState = std::move(samplerState);
 	m_indexCount = static_cast<std::uint32_t>(indices.size());
 	m_hasBaseColorTexture = false;
+	m_hasNormalTexture = false;
+	m_hasMetallicRoughnessTexture = false;
+	m_baseColorFactor = { 1.0f, 1.0f, 1.0f, 1.0f };
+	m_metallicFactor = 1.0f;
+	m_roughnessFactor = 1.0f;
 }
 
 void Mesh::SetBaseColorTexture(Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> texture)
@@ -76,9 +86,37 @@ void Mesh::SetBaseColorTexture(Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> 
 	m_hasBaseColorTexture = true;
 }
 
+void Mesh::SetNormalTexture(Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> texture)
+{
+	if (!m_vertexBuffer || !texture)
+	{
+		throw std::invalid_argument("Setting a mesh normal texture requires an initialized mesh and a valid texture.");
+	}
+	m_normalSRV = std::move(texture);
+	m_hasNormalTexture = true;
+}
+
+void Mesh::SetMetallicRoughnessTexture(Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> texture)
+{
+	if (!m_vertexBuffer || !texture)
+	{
+		throw std::invalid_argument("Setting a mesh metallic-roughness texture requires an initialized mesh and a valid texture.");
+	}
+	m_metallicRoughnessSRV = std::move(texture);
+	m_hasMetallicRoughnessTexture = true;
+}
+
+void Mesh::SetMaterialFactors(const DirectX::XMFLOAT4& baseColorFactor, float metallicFactor, float roughnessFactor) noexcept
+{
+	m_baseColorFactor = baseColorFactor;
+	m_metallicFactor = metallicFactor;
+	m_roughnessFactor = roughnessFactor;
+}
+
 void Mesh::Draw(ID3D11DeviceContext* context) const
 {
-	if (context == nullptr || !m_vertexBuffer || !m_indexBuffer || !m_baseColorSRV || !m_samplerState || m_indexCount == 0)
+	if (context == nullptr || !m_vertexBuffer || !m_indexBuffer || !m_baseColorSRV || !m_normalSRV
+		|| !m_metallicRoughnessSRV || !m_samplerState || m_indexCount == 0)
 	{
 		throw std::logic_error("Mesh must be initialized before drawing.");
 	}
@@ -88,8 +126,8 @@ void Mesh::Draw(ID3D11DeviceContext* context) const
 	context->IASetVertexBuffers(0, 1, m_vertexBuffer.GetAddressOf(), &vertexStride, &vertexOffset);
 	context->IASetIndexBuffer(m_indexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
 	context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-	ID3D11ShaderResourceView* baseColorSRV = m_baseColorSRV.Get();
-	context->PSSetShaderResources(0, 1, &baseColorSRV);
+	ID3D11ShaderResourceView* materialSRVs[]{ m_baseColorSRV.Get(), m_normalSRV.Get(), m_metallicRoughnessSRV.Get() };
+	context->PSSetShaderResources(0, static_cast<UINT>(std::size(materialSRVs)), materialSRVs);
 	ID3D11SamplerState* samplerState = m_samplerState.Get();
 	context->PSSetSamplers(0, 1, &samplerState);
 	context->DrawIndexed(m_indexCount, 0, 0);
@@ -103,4 +141,29 @@ std::uint32_t Mesh::GetIndexCount() const noexcept
 bool Mesh::HasBaseColorTexture() const noexcept
 {
 	return m_hasBaseColorTexture;
+}
+
+bool Mesh::HasNormalTexture() const noexcept
+{
+	return m_hasNormalTexture;
+}
+
+bool Mesh::HasMetallicRoughnessTexture() const noexcept
+{
+	return m_hasMetallicRoughnessTexture;
+}
+
+const DirectX::XMFLOAT4& Mesh::GetBaseColorFactor() const noexcept
+{
+	return m_baseColorFactor;
+}
+
+float Mesh::GetMetallicFactor() const noexcept
+{
+	return m_metallicFactor;
+}
+
+float Mesh::GetRoughnessFactor() const noexcept
+{
+	return m_roughnessFactor;
 }

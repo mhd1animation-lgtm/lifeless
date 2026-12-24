@@ -13,8 +13,11 @@
 #include <array>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
+#include <utility>
 
 namespace
 {
@@ -62,6 +65,59 @@ namespace
 			throw std::runtime_error("Failed to create a Direct3D texture shader resource view.");
 		}
 		return shaderResourceView;
+	}
+
+	struct FallbackTextures final
+	{
+		Microsoft::WRL::ComPtr<ID3D11Device> device;
+		Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> whiteSrgb;
+		Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> flatNormalLinear;
+		Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> metallicRoughnessLinear;
+	};
+
+	enum class FallbackTextureKind
+	{
+		WhiteSrgb,
+		FlatNormalLinear,
+		MetallicRoughnessLinear
+	};
+
+	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> GetFallbackTexture(
+		ID3D11Device* device,
+		FallbackTextureKind kind)
+	{
+		if (device == nullptr)
+		{
+			throw std::invalid_argument("Creating a fallback texture requires a Direct3D device.");
+		}
+
+		static std::mutex cacheMutex;
+		static std::unordered_map<ID3D11Device*, FallbackTextures> cache;
+		std::lock_guard<std::mutex> lock(cacheMutex);
+		auto existing = cache.find(device);
+		if (existing == cache.end())
+		{
+			constexpr std::array<unsigned char, 4> whitePixel{ 255, 255, 255, 255 };
+			constexpr std::array<unsigned char, 4> flatNormalPixel{ 128, 128, 255, 255 };
+			FallbackTextures textures;
+			textures.device = device;
+			textures.whiteSrgb = CreateTextureFromRgba(device, whitePixel.data(), 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
+			textures.flatNormalLinear = CreateTextureFromRgba(device, flatNormalPixel.data(), 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM);
+			textures.metallicRoughnessLinear = CreateTextureFromRgba(device, whitePixel.data(), 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM);
+			existing = cache.emplace(device, std::move(textures)).first;
+		}
+
+		switch (kind)
+		{
+		case FallbackTextureKind::WhiteSrgb:
+			return existing->second.whiteSrgb;
+		case FallbackTextureKind::FlatNormalLinear:
+			return existing->second.flatNormalLinear;
+		case FallbackTextureKind::MetallicRoughnessLinear:
+			return existing->second.metallicRoughnessLinear;
+		default:
+			throw std::logic_error("Unknown fallback texture kind.");
+		}
 	}
 }
 
@@ -114,17 +170,16 @@ namespace TextureLoader
 
 	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> CreateWhiteFallback(ID3D11Device* device)
 	{
-		if (device == nullptr)
-		{
-			throw std::invalid_argument("Creating a fallback texture requires a Direct3D device.");
-		}
+		return GetFallbackTexture(device, FallbackTextureKind::WhiteSrgb);
+	}
 
-		constexpr std::array<unsigned char, 4> whitePixel{ 255, 255, 255, 255 };
-		return CreateTextureFromRgba(
-			device,
-			whitePixel.data(),
-			1,
-			1,
-			DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
+	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> CreateFlatNormalFallback(ID3D11Device* device)
+	{
+		return GetFallbackTexture(device, FallbackTextureKind::FlatNormalLinear);
+	}
+
+	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> CreateDefaultMetallicRoughnessFallback(ID3D11Device* device)
+	{
+		return GetFallbackTexture(device, FallbackTextureKind::MetallicRoughnessLinear);
 	}
 }

@@ -4,7 +4,24 @@ cbuffer TransformBuffer : register(b0)
 	float4x4 World;
 };
 
+cbuffer MaterialLightingBuffer : register(b1)
+{
+	float3 lightDirection;
+	float lightIntensity;
+	float3 lightColor;
+	float ambientIntensity;
+	float3 cameraPosition;
+	float _pad0;
+	float4 baseColorFactor;
+	float metallicFactor;
+	float roughnessFactor;
+	float useNormalMap;
+	float _pad1;
+};
+
 Texture2D gBaseColor : register(t0);
+Texture2D gNormalMap : register(t1);
+Texture2D gMetallicRoughness : register(t2);
 SamplerState gSampler : register(s0);
 
 struct VertexInput
@@ -13,12 +30,15 @@ struct VertexInput
 	float3 Normal : NORMAL;
 	float2 UV : TEXCOORD0;
 	float4 Color : COLOR;
+	float4 Tangent : TANGENT;
 };
 
 struct PixelInput
 {
 	float4 Position : SV_POSITION;
-	float3 Normal : NORMAL;
+	float3 WorldPos : TEXCOORD1;
+	float3 WorldNormal : NORMAL;
+	float4 WorldTangent : TANGENT;
 	float2 UV : TEXCOORD0;
 	float4 Color : COLOR;
 };
@@ -27,26 +47,75 @@ PixelInput VSMain(VertexInput input)
 {
 	PixelInput output;
 	output.Position = mul(float4(input.Position, 1.0f), WorldViewProj);
-	output.Normal = normalize(mul(float4(input.Normal, 0.0f), World).xyz);
+	output.WorldPos = mul(float4(input.Position, 1.0f), World).xyz;
+	output.WorldNormal = normalize(mul(float4(input.Normal, 0.0f), World).xyz);
+	output.WorldTangent = float4(mul(float4(input.Tangent.xyz, 0.0f), World).xyz, input.Tangent.w);
 	output.UV = input.UV;
 	output.Color = input.Color;
 	return output;
 }
 
-float3 LinearToSrgb(float3 linearColor)
+float3 SafeNormalize(float3 value, float3 fallback)
 {
-	const float3 nonNegativeColor = max(linearColor, 0.0f);
-	const float3 lowRange = nonNegativeColor * 12.92f;
-	const float3 highRange = 1.055f * pow(nonNegativeColor, 1.0f / 2.4f) - 0.055f;
-	return saturate(lerp(lowRange, highRange, step(0.0031308f, nonNegativeColor)));
+	const float lengthSquared = dot(value, value);
+	return lengthSquared > 1.0e-8f ? value * rsqrt(lengthSquared) : fallback;
+}
+
+float3 FresnelSchlick(float cosine, float3 f0)
+{
+	return f0 + (1.0f - f0) * pow(1.0f - saturate(cosine), 5.0f);
+}
+
+float DistributionGGX(float normalDotHalf, float roughness)
+{
+	const float alpha = roughness * roughness;
+	const float alphaSquared = alpha * alpha;
+	const float denominator = normalDotHalf * normalDotHalf * (alphaSquared - 1.0f) + 1.0f;
+	return alphaSquared / max(3.14159265f * denominator * denominator, 1.0e-7f);
+}
+
+float GeometrySchlickGGX(float normalDotDirection, float roughness)
+{
+	const float k = (roughness + 1.0f) * (roughness + 1.0f) / 8.0f;
+	return normalDotDirection / max(normalDotDirection * (1.0f - k) + k, 1.0e-7f);
+}
+
+float3 AcesToneMap(float3 color)
+{
+	return saturate((color * (2.51f * color + 0.03f)) / (color * (2.43f * color + 0.59f) + 0.14f));
 }
 
 float4 PSMain(PixelInput input) : SV_TARGET
 {
-	const float3 lightDirection = normalize(float3(-0.4f, 0.8f, -0.5f));
-	const float diffuse = saturate(dot(normalize(input.Normal), lightDirection));
-	const float lighting = 0.25f + 0.75f * diffuse;
-	const float4 baseColor = gBaseColor.Sample(gSampler, input.UV) * input.Color;
-	const float3 litColor = baseColor.rgb * lighting;
-	return float4(LinearToSrgb(litColor), baseColor.a);
+	const float4 baseColor = gBaseColor.Sample(gSampler, input.UV) * baseColorFactor * input.Color;
+	const float4 metallicRoughness = gMetallicRoughness.Sample(gSampler, input.UV);
+	const float roughness = clamp(metallicRoughness.g * roughnessFactor, 0.04f, 1.0f);
+	const float metallic = saturate(metallicRoughness.b * metallicFactor);
+
+	float3 normal = SafeNormalize(input.WorldNormal, float3(0.0f, 1.0f, 0.0f));
+	if (useNormalMap > 0.5f)
+	{
+		const float3 tangentNormal = gNormalMap.Sample(gSampler, input.UV).xyz * 2.0f - 1.0f;
+		const float3 tangent = SafeNormalize(input.WorldTangent.xyz - normal * dot(normal, input.WorldTangent.xyz), float3(1.0f, 0.0f, 0.0f));
+		const float3 bitangent = cross(normal, tangent) * input.WorldTangent.w;
+		normal = SafeNormalize(tangent * tangentNormal.x + bitangent * tangentNormal.y + normal * tangentNormal.z, normal);
+	}
+
+	const float3 viewDirection = SafeNormalize(cameraPosition - input.WorldPos, normal);
+	const float3 lightDir = SafeNormalize(lightDirection, float3(0.0f, 1.0f, 0.0f));
+	const float3 halfVector = SafeNormalize(viewDirection + lightDir, normal);
+	const float normalDotLight = saturate(dot(normal, lightDir));
+	const float normalDotView = saturate(dot(normal, viewDirection));
+	const float normalDotHalf = saturate(dot(normal, halfVector));
+	const float3 f0 = lerp(float3(0.04f, 0.04f, 0.04f), baseColor.rgb, metallic);
+	const float3 fresnel = FresnelSchlick(saturate(dot(halfVector, viewDirection)), f0);
+	const float distribution = DistributionGGX(normalDotHalf, roughness);
+	const float geometry = GeometrySchlickGGX(normalDotView, roughness) * GeometrySchlickGGX(normalDotLight, roughness);
+	const float3 specular = distribution * geometry * fresnel / max(4.0f * normalDotView * normalDotLight, 1.0e-4f);
+	const float3 diffuseWeight = (1.0f - fresnel) * (1.0f - metallic);
+	const float3 radiance = lightColor * lightIntensity;
+	const float3 directLighting = (diffuseWeight * baseColor.rgb / 3.14159265f + specular) * radiance * normalDotLight;
+	const float3 ambientLighting = baseColor.rgb * (1.0f - metallic) * ambientIntensity + f0 * ambientIntensity * 0.25f;
+	const float3 mappedColor = AcesToneMap(max(directLighting + ambientLighting, 0.0f));
+	return float4(pow(max(mappedColor, 0.0f), 1.0f / 2.2f), baseColor.a);
 }

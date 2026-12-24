@@ -123,6 +123,11 @@ DirectX::XMVECTOR Camera::GetRightVector() const noexcept
 	return DirectX::XMVectorSet(std::cos(m_yaw), 0.0f, -std::sin(m_yaw), 0.0f);
 }
 
+const DirectX::XMFLOAT3& Camera::GetPosition() const noexcept
+{
+	return m_position;
+}
+
 void Camera::SetPosition(const DirectX::XMFLOAT3& position) noexcept
 {
 	m_position = position;

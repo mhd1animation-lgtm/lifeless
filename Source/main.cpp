@@ -31,6 +31,22 @@ namespace
 		DirectX::XMFLOAT4X4 world;
 	};
 
+	struct MaterialLightingBuffer
+	{
+		DirectX::XMFLOAT3 lightDirection;
+		float lightIntensity;
+		DirectX::XMFLOAT3 lightColor;
+		float ambientIntensity;
+		DirectX::XMFLOAT3 cameraPosition;
+		float pad0;
+		DirectX::XMFLOAT4 baseColorFactor;
+		float metallicFactor;
+		float roughnessFactor;
+		float useNormalMap;
+		float pad1;
+	};
+	static_assert(sizeof(MaterialLightingBuffer) % 16 == 0);
+
 	struct DebugUIShutdownGuard final
 	{
 		~DebugUIShutdownGuard()
@@ -124,6 +140,16 @@ int main()
 			throw std::runtime_error("Failed to create the cube transform constant buffer.");
 		}
 
+		D3D11_BUFFER_DESC materialBufferDesc{};
+		materialBufferDesc.ByteWidth = static_cast<UINT>(sizeof(MaterialLightingBuffer));
+		materialBufferDesc.Usage = D3D11_USAGE_DEFAULT;
+		materialBufferDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+		Microsoft::WRL::ComPtr<ID3D11Buffer> materialBuffer;
+		if (FAILED(device->CreateBuffer(&materialBufferDesc, nullptr, materialBuffer.GetAddressOf())))
+		{
+			throw std::runtime_error("Failed to create the material and lighting constant buffer.");
+		}
+
 		std::uint32_t renderWidth = window.GetWidth();
 		std::uint32_t renderHeight = window.GetHeight();
 		Camera camera(static_cast<float>(renderWidth) / static_cast<float>(renderHeight));
@@ -160,21 +186,40 @@ int main()
 		}
 		const std::size_t meshCount = modelLoaded ? model.meshes.size() : 1;
 		std::size_t triangleCount = modelLoaded ? 0 : cubeIndices.size() / 3;
-		std::size_t texturedMeshCount = 0;
+		std::size_t baseColorTextureCount = 0;
+		std::size_t normalTextureCount = 0;
+		std::size_t metallicRoughnessTextureCount = 0;
 		for (const Mesh& mesh : model.meshes)
 		{
 			triangleCount += mesh.GetIndexCount() / 3;
-			if (mesh.HasBaseColorTexture())
-			{
-				++texturedMeshCount;
-			}
+			baseColorTextureCount += mesh.HasBaseColorTexture() ? 1U : 0U;
+			normalTextureCount += mesh.HasNormalTexture() ? 1U : 0U;
+			metallicRoughnessTextureCount += mesh.HasMetallicRoughnessTexture() ? 1U : 0U;
 		}
 
 		bool cursorLocked = false;
 		input.SetCursorLocked(false, window.GetHWND());
 
 		context->VSSetConstantBuffers(0, 1, transformBuffer.GetAddressOf());
+		context->PSSetConstantBuffers(1, 1, materialBuffer.GetAddressOf());
 		shader.Bind(context);
+
+		const auto drawWithMaterial = [&](const Mesh& mesh)
+		{
+			const DirectX::XMFLOAT3& cameraPosition = camera.GetPosition();
+			MaterialLightingBuffer material{};
+			material.lightDirection = { sceneSettings.lightDirection[0], sceneSettings.lightDirection[1], sceneSettings.lightDirection[2] };
+			material.lightIntensity = sceneSettings.lightIntensity;
+			material.lightColor = { sceneSettings.lightColor[0], sceneSettings.lightColor[1], sceneSettings.lightColor[2] };
+			material.ambientIntensity = sceneSettings.ambientIntensity;
+			material.cameraPosition = cameraPosition;
+			material.baseColorFactor = mesh.GetBaseColorFactor();
+			material.metallicFactor = mesh.GetMetallicFactor();
+			material.roughnessFactor = mesh.GetRoughnessFactor();
+			material.useNormalMap = sceneSettings.useNormalMap ? 1.0f : 0.0f;
+			context->UpdateSubresource(materialBuffer.Get(), 0, nullptr, &material, 0, 0);
+			mesh.Draw(context);
+		};
 
 		float rotation = 0.0f;
 		while (window.ProcessMessages())
@@ -208,7 +253,9 @@ int main()
 				modelStatus.c_str(),
 				meshCount,
 				triangleCount,
-				texturedMeshCount);
+				baseColorTextureCount,
+				normalTextureCount,
+				metallicRoughnessTextureCount);
 			const bool allowMouseLook = input.IsKeyDown(VK_RBUTTON) && !ImGui::GetIO().WantCaptureMouse;
 			if (cursorLocked != allowMouseLook)
 			{
@@ -244,7 +291,7 @@ int main()
 				DirectX::XMMatrixTranspose(groundWorld * viewProjection));
 			DirectX::XMStoreFloat4x4(&transforms.world, DirectX::XMMatrixTranspose(groundWorld));
 			context->UpdateSubresource(transformBuffer.Get(), 0, nullptr, &transforms, 0, 0);
-			groundMesh.Draw(context);
+			drawWithMaterial(groundMesh);
 
 			DirectX::XMStoreFloat4x4(
 				&transforms.worldViewProjection,
@@ -255,12 +302,12 @@ int main()
 			{
 				for (const Mesh& mesh : model.meshes)
 				{
-					mesh.Draw(context);
+					drawWithMaterial(mesh);
 				}
 			}
 			else
 			{
-				fallbackCube.Draw(context);
+				drawWithMaterial(fallbackCube);
 			}
 			DebugUI::Render();
 			graphics.EndFrame();

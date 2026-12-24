@@ -20,6 +20,11 @@ namespace DebugUI
 	{
 		float cubeRotationSpeed = 1.0f;
 		float clearColor[4]{ 0.06f, 0.12f, 0.18f, 1.0f };
+		float lightDirection[3]{ -0.4f, 0.8f, -0.5f };
+		float lightColor[3]{ 1.0f, 0.96f, 0.90f };
+		float lightIntensity = 4.0f;
+		float ambientIntensity = 0.15f;
+		bool useNormalMap = true;
 	};
 
 	void Init(const Window& window, const DX11Context& graphics);
@@ -33,7 +38,9 @@ namespace DebugUI
 		const char* modelStatus,
 		std::size_t meshCount,
 		std::size_t triangleCount,
-		std::size_t texturedMeshCount);
+		std::size_t baseColorTextureCount,
+		std::size_t normalTextureCount,
+		std::size_t metallicRoughnessTextureCount);
 	void Render();
 	bool ProcessWin32Message(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
 }
