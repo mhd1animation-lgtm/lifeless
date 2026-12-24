@@ -93,7 +93,7 @@ float3 AcesToneMap(float3 color)
 	return saturate((color * (2.51f * color + 0.03f)) / (color * (2.43f * color + 0.59f) + 0.14f));
 }
 
-float CalcShadowFactor(float4 lightSpacePos)
+float CalcShadowFactor(float4 lightSpacePos, float3 normal, float3 lightDir)
 {
 	if (lightSpacePos.w <= 0.0f)
 	{
@@ -101,9 +101,14 @@ float CalcShadowFactor(float4 lightSpacePos)
 	}
 
 	const float3 projCoords = lightSpacePos.xyz / lightSpacePos.w;
-	const float2 uv = float2(projCoords.x * 0.5f + 0.5f, -projCoords.y * 0.5f + 0.5f);
-	if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f
-		|| projCoords.z < 0.0f || projCoords.z > 1.0f)
+	const float3 shadowCoords = float3(
+		projCoords.x * 0.5f + 0.5f,
+		-projCoords.y * 0.5f + 0.5f,
+		projCoords.z);
+	const float bias = max(shadowBias * (1.0f - saturate(dot(normal, lightDir))), 0.0001f);
+	if (shadowCoords.x < 0.0f || shadowCoords.x > 1.0f
+		|| shadowCoords.y < 0.0f || shadowCoords.y > 1.0f
+		|| shadowCoords.z < 0.0f || shadowCoords.z > 1.0f)
 	{
 		return 1.0f;
 	}
@@ -117,7 +122,7 @@ float CalcShadowFactor(float4 lightSpacePos)
 		for (int x = -1; x <= 1; ++x)
 		{
 			const float2 offset = float2((float)x, (float)y) * texelSize;
-			shadow += gShadowMap.SampleCmpLevelZero(gShadowSampler, uv + offset, projCoords.z - shadowBias);
+			shadow += gShadowMap.SampleCmpLevelZero(gShadowSampler, shadowCoords.xy + offset, shadowCoords.z - bias);
 		}
 	}
 	return shadow / 9.0f;
@@ -174,7 +179,7 @@ float4 PSMain(PixelInput input) : SV_TARGET
 	const float3 specular = distribution * geometry * fresnel / max(4.0f * normalDotView * normalDotLight, 1.0e-4f);
 	const float3 diffuseWeight = (1.0f - fresnel) * (1.0f - metallic);
 	const float3 radiance = lightColor * lightIntensity;
-	const float shadowFactor = enableShadows > 0.5f ? CalcShadowFactor(input.LightSpacePos) : 1.0f;
+	const float shadowFactor = enableShadows > 0.5f ? CalcShadowFactor(input.LightSpacePos, normal, lightDir) : 1.0f;
 	const float3 directLighting = (diffuseWeight * baseColor.rgb / 3.14159265f + specular) * radiance * normalDotLight * shadowFactor;
 	const float3 diffuseIbl = SampleEnvironment(normal, 1.0f) * baseColor.rgb * (1.0f - metallic) * ambientIntensity;
 	const float3 reflectionDirection = reflect(-viewDirection, normal);

@@ -575,7 +575,8 @@ namespace DebugUI
 			ImGui::SliderFloat("Ambient intensity", &sceneSettings.ambientIntensity, 0.0f, 2.0f);
 			ImGui::SliderFloat("IBL Intensity", &sceneSettings.iblIntensity, 0.0f, 2.0f);
 			ImGui::Checkbox("Enable Shadows", &sceneSettings.enableShadows);
-			ImGui::SliderFloat("Shadow Bias", &sceneSettings.shadowBias, 0.0001f, 0.02f, "%.4f");
+			ImGui::SliderFloat("Shadow Bias", &sceneSettings.shadowBias, 0.0001f, 0.005f, "%.4f");
+			ImGui::SliderFloat("Shadow Distance", &sceneSettings.shadowDistance, 15.0f, 50.0f, "%.1f m");
 			ImGui::Checkbox("Enable Skybox", &sceneSettings.enableSkybox);
 			ImGui::Checkbox("Use Normal Map", &sceneSettings.useNormalMap);
 		}

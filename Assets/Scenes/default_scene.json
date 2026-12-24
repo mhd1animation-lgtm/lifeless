@@ -128,7 +128,8 @@
             -0.5
         ],
         "lightIntensity": 4.0,
-        "shadowBias": 0.0020000000949949026
+        "shadowBias": 0.0020000000949949026,
+        "shadowDistance": 30.0
     },
     "player": {
         "position": [

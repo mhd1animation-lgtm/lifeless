@@ -31,6 +31,7 @@ namespace DebugUI
 		float ambientIntensity = 0.15f;
 		float iblIntensity = 0.7f;
 		float shadowBias = 0.002f;
+		float shadowDistance = 30.0f;
 		bool useNormalMap = true;
 		bool enableSkybox = true;
 		bool enableShadows = true;

@@ -7,6 +7,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <stdexcept>
@@ -129,6 +130,7 @@ namespace SceneSerializer
 				{"ambientIntensity", settings.ambientIntensity},
 				{"iblIntensity", settings.iblIntensity},
 				{"shadowBias", settings.shadowBias},
+				{"shadowDistance", settings.shadowDistance},
 				{"enableSkybox", settings.enableSkybox},
 				{"enableShadows", settings.enableShadows}};
 			document["player"] = { {"position", ToJson(playerController.GetPosition())} };
@@ -205,6 +207,10 @@ namespace SceneSerializer
 				loadedSettings.ambientIntensity = ReadFiniteFloat(lighting, "ambientIntensity", loadedSettings.ambientIntensity);
 				loadedSettings.iblIntensity = ReadFiniteFloat(lighting, "iblIntensity", loadedSettings.iblIntensity);
 				loadedSettings.shadowBias = ReadFiniteFloat(lighting, "shadowBias", loadedSettings.shadowBias);
+				loadedSettings.shadowDistance = std::clamp(
+					ReadFiniteFloat(lighting, "shadowDistance", loadedSettings.shadowDistance),
+					15.0f,
+					50.0f);
 				loadedSettings.enableSkybox = lighting.value("enableSkybox", loadedSettings.enableSkybox);
 				loadedSettings.enableShadows = lighting.value("enableShadows", loadedSettings.enableShadows);
 			}

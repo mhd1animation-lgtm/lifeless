@@ -177,6 +177,19 @@ int main()
 			throw std::runtime_error("Failed to create the directional shadow depth-stencil state.");
 		}
 
+		D3D11_RASTERIZER_DESC shadowRasterizerDesc{};
+		shadowRasterizerDesc.FillMode = D3D11_FILL_SOLID;
+		shadowRasterizerDesc.CullMode = D3D11_CULL_NONE;
+		shadowRasterizerDesc.DepthBias = 100;
+		shadowRasterizerDesc.SlopeScaledDepthBias = 1.0f;
+		shadowRasterizerDesc.DepthBiasClamp = 0.0001f;
+		shadowRasterizerDesc.DepthClipEnable = TRUE;
+		Microsoft::WRL::ComPtr<ID3D11RasterizerState> shadowRasterizerState;
+		if (FAILED(device->CreateRasterizerState(&shadowRasterizerDesc, shadowRasterizerState.GetAddressOf())))
+		{
+			throw std::runtime_error("Failed to create the directional shadow rasterizer state.");
+		}
+
 		const D3D11_VIEWPORT shadowViewport{
 			0.0f,
 			0.0f,
@@ -598,9 +611,32 @@ int main()
 			const DirectX::XMVECTOR lightUp = std::abs(DirectX::XMVectorGetX(DirectX::XMVector3Dot(lightDirection, worldUp))) > 0.99f
 				? DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f)
 				: worldUp;
-			const DirectX::XMVECTOR lightPosition = DirectX::XMVectorScale(lightDirection, 30.0f);
-			const DirectX::XMMATRIX lightView = DirectX::XMMatrixLookAtLH(lightPosition, DirectX::XMVectorZero(), lightUp);
-			const DirectX::XMMATRIX lightProjection = DirectX::XMMatrixOrthographicLH(32.0f, 32.0f, 0.1f, 80.0f);
+			const float shadowDistance = sceneSettings.shadowDistance;
+			const float shadowTexelSize = 2.0f * shadowDistance / static_cast<float>(shadowMapSize);
+			const DirectX::XMVECTOR shadowTarget = DirectX::XMVectorSetY(
+				DirectX::XMLoadFloat3(&camera.GetPosition()),
+				0.0f);
+			const DirectX::XMVECTOR lightForward = DirectX::XMVectorNegate(lightDirection);
+			const DirectX::XMVECTOR lightRight = DirectX::XMVector3Normalize(DirectX::XMVector3Cross(lightUp, lightForward));
+			const DirectX::XMVECTOR lightViewUp = DirectX::XMVector3Normalize(DirectX::XMVector3Cross(lightForward, lightRight));
+			const float targetRight = DirectX::XMVectorGetX(DirectX::XMVector3Dot(shadowTarget, lightRight));
+			const float targetUp = DirectX::XMVectorGetX(DirectX::XMVector3Dot(shadowTarget, lightViewUp));
+			const float snappedRight = std::round(targetRight / shadowTexelSize) * shadowTexelSize;
+			const float snappedUp = std::round(targetUp / shadowTexelSize) * shadowTexelSize;
+			const DirectX::XMVECTOR snappedShadowTarget = DirectX::XMVectorAdd(
+				shadowTarget,
+				DirectX::XMVectorAdd(
+					DirectX::XMVectorScale(lightRight, snappedRight - targetRight),
+					DirectX::XMVectorScale(lightViewUp, snappedUp - targetUp)));
+			const DirectX::XMVECTOR lightPosition = DirectX::XMVectorAdd(
+				snappedShadowTarget,
+				DirectX::XMVectorScale(lightDirection, 50.0f));
+			const DirectX::XMMATRIX lightView = DirectX::XMMatrixLookAtLH(lightPosition, snappedShadowTarget, lightUp);
+			const DirectX::XMMATRIX lightProjection = DirectX::XMMatrixOrthographicLH(
+				2.0f * shadowDistance,
+				2.0f * shadowDistance,
+				0.1f,
+				150.0f);
 			const DirectX::XMMATRIX lightViewProjection = lightView * lightProjection;
 			const DirectX::XMMATRIX groundWorld = DirectX::XMMatrixIdentity();
 
@@ -612,6 +648,7 @@ int main()
 
 			ID3D11ShaderResourceView* nullShadowResource = nullptr;
 			context->PSSetShaderResources(3, 1, &nullShadowResource);
+			context->RSSetState(shadowRasterizerState.Get());
 			context->OMSetDepthStencilState(shadowDepthStencilState.Get(), 0);
 			context->OMSetRenderTargets(0, nullptr, shadowDepthStencilView.Get());
 			context->ClearDepthStencilView(shadowDepthStencilView.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
