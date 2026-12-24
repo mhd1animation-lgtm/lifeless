@@ -104,6 +104,9 @@
     <ClInclude Include="Source\Renderer\Mesh.h" />
     <ClInclude Include="Source\Renderer\Shader.h" />
     <ClInclude Include="Source\Renderer\Skybox.h" />
+    <ClInclude Include="Source\Scene\Entity.h" />
+    <ClInclude Include="Source\Scene\Scene.h" />
+    <ClInclude Include="Source\Scene\Transform.h" />
     <ClInclude Include="Source\UI\DebugUI.h" />
   </ItemGroup>
   <ItemGroup>
@@ -124,6 +127,7 @@
     <ClCompile Include="External\imgui\imgui_draw.cpp" />
     <ClCompile Include="External\imgui\imgui.cpp" />
     <ClCompile Include="Source\Renderer\Skybox.cpp" />
+    <ClCompile Include="Source\Scene\Scene.cpp" />
     <ClCompile Include="Source\UI\DebugUI.cpp" />
   </ItemGroup>
   <ItemGroup>

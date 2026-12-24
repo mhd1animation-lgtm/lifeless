@@ -12,6 +12,7 @@
 
 class Camera;
 class DX11Context;
+class Scene;
 class Window;
 
 namespace DebugUI
@@ -35,6 +36,7 @@ namespace DebugUI
 	void Shutdown() noexcept;
 	void BeginFrame(
 		Camera& camera,
+		Scene& scene,
 		float fps,
 		float frameTimeMilliseconds,
 		SceneSettings& sceneSettings,

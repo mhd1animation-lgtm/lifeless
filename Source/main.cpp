@@ -6,6 +6,7 @@
 #include "Renderer/DX11Context.h"
 #include "Renderer/Shader.h"
 #include "Renderer/Skybox.h"
+#include "Scene/Scene.h"
 #include "UI/DebugUI.h"
 
 #include <DirectXMath.h>
@@ -19,6 +20,7 @@
 #include <exception>
 #include <filesystem>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <iterator>
 #include <stdexcept>
@@ -238,17 +240,16 @@ int main()
 		DebugUI::SceneSettings sceneSettings;
 		Time time;
 		Input& input = window.GetInput();
+		Scene scene(device);
 		const std::filesystem::path modelPath = "Assets/test_model.glb";
-		Model model;
-		bool modelLoaded = false;
+		std::shared_ptr<Model> sharedModel;
 		std::string modelStatus;
 		std::error_code modelFileError;
 		if (std::filesystem::exists(modelPath, modelFileError))
 		{
 			try
 			{
-				model = LoadModel(modelPath, device);
-				modelLoaded = true;
+				sharedModel = scene.LoadModel(modelPath);
 				modelStatus = "Assets/test_model.glb loaded";
 			}
 			catch (const std::exception& exception)
@@ -266,17 +267,32 @@ int main()
 		{
 			modelStatus = "Using fallback cube (file not found)";
 		}
-		const std::size_t meshCount = modelLoaded ? model.meshes.size() : 1;
-		std::size_t triangleCount = modelLoaded ? 0 : cubeIndices.size() / 3;
+
+		Transform centerTransform;
+		scene.AddEntity("King_Center", sharedModel, centerTransform);
+		Transform leftTransform;
+		leftTransform.position = { -2.5f, 0.0f, 1.5f };
+		leftTransform.rotation.y = -15.0f;
+		scene.AddEntity("King_Left", sharedModel, leftTransform);
+		Transform rightTransform;
+		rightTransform.position = { 2.5f, 0.0f, -1.0f };
+		rightTransform.scale = { 0.9f, 0.9f, 0.9f };
+		scene.AddEntity("King_Right", sharedModel, rightTransform);
+
+		const std::size_t meshCount = sharedModel ? sharedModel->meshes.size() : 1;
+		std::size_t triangleCount = sharedModel ? 0 : cubeIndices.size() / 3;
 		std::size_t baseColorTextureCount = 0;
 		std::size_t normalTextureCount = 0;
 		std::size_t metallicRoughnessTextureCount = 0;
-		for (const Mesh& mesh : model.meshes)
+		if (sharedModel)
 		{
-			triangleCount += mesh.GetIndexCount() / 3;
-			baseColorTextureCount += mesh.HasBaseColorTexture() ? 1U : 0U;
-			normalTextureCount += mesh.HasNormalTexture() ? 1U : 0U;
-			metallicRoughnessTextureCount += mesh.HasMetallicRoughnessTexture() ? 1U : 0U;
+			for (const Mesh& mesh : sharedModel->meshes)
+			{
+				triangleCount += mesh.GetIndexCount() / 3;
+				baseColorTextureCount += mesh.HasBaseColorTexture() ? 1U : 0U;
+				normalTextureCount += mesh.HasNormalTexture() ? 1U : 0U;
+				metallicRoughnessTextureCount += mesh.HasMetallicRoughnessTexture() ? 1U : 0U;
+			}
 		}
 
 		bool cursorLocked = false;
@@ -317,7 +333,6 @@ int main()
 			context->UpdateSubresource(transformBuffer.Get(), 0, nullptr, &transforms, 0, 0);
 		};
 
-		float rotation = 0.0f;
 		while (window.ProcessMessages())
 		{
 			time.Update();
@@ -342,6 +357,7 @@ int main()
 
 			DebugUI::BeginFrame(
 				camera,
+				scene,
 				time.GetFPS(),
 				time.GetDeltaTime() * 1000.0f,
 				sceneSettings,
@@ -368,10 +384,15 @@ int main()
 				renderHeight = height;
 			}
 
-			rotation = std::fmod(rotation + time.GetDeltaTime() * sceneSettings.cubeRotationSpeed, DirectX::XM_2PI);
-			const DirectX::XMMATRIX world = modelLoaded
-				? DirectX::XMMatrixIdentity()
-				: DirectX::XMMatrixRotationY(rotation);
+			if (!sharedModel)
+			{
+				const float rotationDeltaDegrees = DirectX::XMConvertToDegrees(
+					time.GetDeltaTime() * sceneSettings.cubeRotationSpeed);
+				for (Entity& entity : scene.GetEntities())
+				{
+					entity.transform.rotation.y = std::fmod(entity.transform.rotation.y + rotationDeltaDegrees, 360.0f);
+				}
+			}
 			const DirectX::XMMATRIX viewProjection = camera.GetViewProjectionMatrix();
 			const DirectX::XMFLOAT3 lightDirectionValues{
 				sceneSettings.lightDirection[0],
@@ -411,17 +432,26 @@ int main()
 
 			updateTransforms(groundWorld, viewProjection, lightViewProjection);
 			groundMesh.Draw(context);
-			updateTransforms(world, viewProjection, lightViewProjection);
-			if (modelLoaded)
+			for (const Entity& entity : scene.GetEntities())
 			{
-				for (const Mesh& mesh : model.meshes)
+				if (!entity.visible || !entity.castShadows)
 				{
-					mesh.Draw(context);
+					continue;
 				}
-			}
-			else
-			{
-				fallbackCube.Draw(context);
+
+				const DirectX::XMMATRIX world = entity.transform.GetWorldMatrix();
+				updateTransforms(world, viewProjection, lightViewProjection);
+				if (entity.model)
+				{
+					for (const Mesh& mesh : entity.model->meshes)
+					{
+						mesh.Draw(context);
+					}
+				}
+				else
+				{
+					fallbackCube.Draw(context);
+				}
 			}
 
 			graphics.BindMainRenderTargets();
@@ -434,17 +464,26 @@ int main()
 			updateTransforms(groundWorld, viewProjection, lightViewProjection);
 			drawWithMaterial(groundMesh);
 
-			updateTransforms(world, viewProjection, lightViewProjection);
-			if (modelLoaded)
+			for (const Entity& entity : scene.GetEntities())
 			{
-				for (const Mesh& mesh : model.meshes)
+				if (!entity.visible)
 				{
-					drawWithMaterial(mesh);
+					continue;
 				}
-			}
-			else
-			{
-				drawWithMaterial(fallbackCube);
+
+				const DirectX::XMMATRIX world = entity.transform.GetWorldMatrix();
+				updateTransforms(world, viewProjection, lightViewProjection);
+				if (entity.model)
+				{
+					for (const Mesh& mesh : entity.model->meshes)
+					{
+						drawWithMaterial(mesh);
+					}
+				}
+				else
+				{
+					drawWithMaterial(fallbackCube);
+				}
 			}
 			if (sceneSettings.enableSkybox)
 			{

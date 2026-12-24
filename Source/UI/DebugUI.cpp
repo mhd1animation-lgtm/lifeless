@@ -3,12 +3,15 @@
 #include "../Core/Window.h"
 #include "../Renderer/Camera.h"
 #include "../Renderer/DX11Context.h"
+#include "../Scene/Scene.h"
 
 #include <imgui.h>
 #include <imgui_impl_dx11.h>
 #include <imgui_impl_win32.h>
 
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
 
@@ -16,6 +19,7 @@ namespace
 {
 	bool g_win32Initialized = false;
 	bool g_dx11Initialized = false;
+	std::size_t g_selectedEntityIndex = 0;
 
 	void ApplyPetroleumBlueStyle()
 	{
@@ -99,6 +103,7 @@ namespace DebugUI
 
 	void BeginFrame(
 		Camera& camera,
+		Scene& scene,
 		float fps,
 		float frameTimeMilliseconds,
 		SceneSettings& sceneSettings,
@@ -134,6 +139,46 @@ namespace DebugUI
 
 		ImGui::SliderFloat("Fallback cube rotation speed", &sceneSettings.cubeRotationSpeed, 0.0f, 4.0f, "%.2f rad/s");
 		ImGui::ColorEdit4("Clear/background color", sceneSettings.clearColor);
+		ImGui::Separator();
+		if (ImGui::CollapsingHeader("Scene Hierarchy", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			std::vector<Entity>& entities = scene.GetEntities();
+			if (g_selectedEntityIndex >= entities.size())
+			{
+				g_selectedEntityIndex = 0;
+			}
+
+			if (ImGui::BeginChild("SceneEntityList", ImVec2(0.0f, 100.0f), true))
+			{
+				for (std::size_t index = 0; index < entities.size(); ++index)
+				{
+					ImGui::PushID(static_cast<int>(index));
+					if (ImGui::Selectable(entities[index].name.c_str(), g_selectedEntityIndex == index))
+					{
+						g_selectedEntityIndex = index;
+					}
+					ImGui::PopID();
+				}
+			}
+			ImGui::EndChild();
+
+			if (!entities.empty())
+			{
+				Entity& selectedEntity = entities[g_selectedEntityIndex];
+				ImGui::Checkbox("Visible", &selectedEntity.visible);
+				ImGui::Checkbox("Cast Shadows", &selectedEntity.castShadows);
+				ImGui::DragFloat3("Position", &selectedEntity.transform.position.x, 0.1f);
+				ImGui::DragFloat3("Rotation (deg)", &selectedEntity.transform.rotation.x, 0.5f);
+				ImGui::DragFloat3("Scale", &selectedEntity.transform.scale.x, 0.05f);
+				if (ImGui::Button("Duplicate Selected"))
+				{
+					Entity duplicate = selectedEntity;
+					duplicate.name += " Copy";
+					scene.AddEntity(std::move(duplicate));
+					g_selectedEntityIndex = entities.size() - 1;
+				}
+			}
+		}
 		ImGui::Separator();
 		ImGui::TextUnformatted("PBR Lighting");
 		ImGui::SliderFloat3("Light direction", sceneSettings.lightDirection, -1.0f, 1.0f);
