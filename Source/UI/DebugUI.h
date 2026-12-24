@@ -32,7 +32,8 @@ namespace DebugUI
 		bool cursorLocked,
 		const char* modelStatus,
 		std::size_t meshCount,
-		std::size_t triangleCount);
+		std::size_t triangleCount,
+		std::size_t texturedMeshCount);
 	void Render();
 	bool ProcessWin32Message(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
 }

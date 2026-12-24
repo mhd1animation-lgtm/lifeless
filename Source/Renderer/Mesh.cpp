@@ -1,5 +1,7 @@
 #include "Mesh.h"
 
+#include "../Assets/TextureLoader.h"
+
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -41,14 +43,42 @@ void Mesh::Init(ID3D11Device* device, const std::vector<Vertex>& vertices, const
 		throw std::runtime_error("Failed to create the mesh index buffer.");
 	}
 
+	D3D11_SAMPLER_DESC samplerDesc{};
+	samplerDesc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+	samplerDesc.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
+	samplerDesc.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
+	samplerDesc.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+	samplerDesc.ComparisonFunc = D3D11_COMPARISON_NEVER;
+	samplerDesc.MinLOD = 0.0f;
+	samplerDesc.MaxLOD = D3D11_FLOAT32_MAX;
+	Microsoft::WRL::ComPtr<ID3D11SamplerState> samplerState;
+	if (FAILED(device->CreateSamplerState(&samplerDesc, samplerState.GetAddressOf())))
+	{
+		throw std::runtime_error("Failed to create the mesh texture sampler.");
+	}
+	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> baseColorSRV = TextureLoader::CreateWhiteFallback(device);
+
 	m_vertexBuffer = std::move(vertexBuffer);
 	m_indexBuffer = std::move(indexBuffer);
+	m_baseColorSRV = std::move(baseColorSRV);
+	m_samplerState = std::move(samplerState);
 	m_indexCount = static_cast<std::uint32_t>(indices.size());
+	m_hasBaseColorTexture = false;
+}
+
+void Mesh::SetBaseColorTexture(Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> texture)
+{
+	if (!m_vertexBuffer || !texture)
+	{
+		throw std::invalid_argument("Setting a mesh base color texture requires an initialized mesh and a valid texture.");
+	}
+	m_baseColorSRV = std::move(texture);
+	m_hasBaseColorTexture = true;
 }
 
 void Mesh::Draw(ID3D11DeviceContext* context) const
 {
-	if (context == nullptr || !m_vertexBuffer || !m_indexBuffer || m_indexCount == 0)
+	if (context == nullptr || !m_vertexBuffer || !m_indexBuffer || !m_baseColorSRV || !m_samplerState || m_indexCount == 0)
 	{
 		throw std::logic_error("Mesh must be initialized before drawing.");
 	}
@@ -58,10 +88,19 @@ void Mesh::Draw(ID3D11DeviceContext* context) const
 	context->IASetVertexBuffers(0, 1, m_vertexBuffer.GetAddressOf(), &vertexStride, &vertexOffset);
 	context->IASetIndexBuffer(m_indexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
 	context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	ID3D11ShaderResourceView* baseColorSRV = m_baseColorSRV.Get();
+	context->PSSetShaderResources(0, 1, &baseColorSRV);
+	ID3D11SamplerState* samplerState = m_samplerState.Get();
+	context->PSSetSamplers(0, 1, &samplerState);
 	context->DrawIndexed(m_indexCount, 0, 0);
 }
 
 std::uint32_t Mesh::GetIndexCount() const noexcept
 {
 	return m_indexCount;
+}
+
+bool Mesh::HasBaseColorTexture() const noexcept
+{
+	return m_hasBaseColorTexture;
 }

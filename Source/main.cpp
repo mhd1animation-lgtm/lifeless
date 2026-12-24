@@ -160,9 +160,14 @@ int main()
 		}
 		const std::size_t meshCount = modelLoaded ? model.meshes.size() : 1;
 		std::size_t triangleCount = modelLoaded ? 0 : cubeIndices.size() / 3;
+		std::size_t texturedMeshCount = 0;
 		for (const Mesh& mesh : model.meshes)
 		{
 			triangleCount += mesh.GetIndexCount() / 3;
+			if (mesh.HasBaseColorTexture())
+			{
+				++texturedMeshCount;
+			}
 		}
 
 		bool cursorLocked = false;
@@ -202,7 +207,8 @@ int main()
 				cursorLocked,
 				modelStatus.c_str(),
 				meshCount,
-				triangleCount);
+				triangleCount,
+				texturedMeshCount);
 			const bool allowMouseLook = input.IsKeyDown(VK_RBUTTON) && !ImGui::GetIO().WantCaptureMouse;
 			if (cursorLocked != allowMouseLook)
 			{

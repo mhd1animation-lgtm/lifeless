@@ -105,7 +105,8 @@ namespace DebugUI
 		bool cursorLocked,
 		const char* modelStatus,
 		std::size_t meshCount,
-		std::size_t triangleCount)
+		std::size_t triangleCount,
+		std::size_t texturedMeshCount)
 	{
 		if (!g_win32Initialized || !g_dx11Initialized)
 		{
@@ -137,6 +138,7 @@ namespace DebugUI
 		ImGui::Separator();
 		ImGui::Text("Model: %s", modelStatus);
 		ImGui::Text("Meshes: %zu | Triangles: %zu", meshCount, triangleCount);
+		ImGui::Text("Base color textures: %zu / %zu meshes", texturedMeshCount, meshCount);
 		ImGui::Separator();
 		ImGui::TextDisabled("Mouse look: %s", cursorLocked ? "locked" : "unlocked");
 		ImGui::TextDisabled("Hold Right-Click to look around (WASD to move)");

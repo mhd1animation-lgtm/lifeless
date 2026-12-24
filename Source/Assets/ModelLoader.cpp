@@ -12,6 +12,8 @@
 
 #include "ModelLoader.h"
 
+#include "TextureLoader.h"
+
 #include <array>
 #include <cstdint>
 #include <limits>
@@ -191,6 +193,32 @@ Model LoadModel(const std::filesystem::path& path, ID3D11Device* device)
 
 			Mesh mesh;
 			mesh.Init(device, vertices, indices);
+			const cgltf_material* material = primitive.material;
+			if (material != nullptr && material->has_pbr_metallic_roughness)
+			{
+				const cgltf_texture* texture = material->pbr_metallic_roughness.base_color_texture.texture;
+				if (texture != nullptr)
+				{
+					const cgltf_image* image = texture->image;
+					if (image == nullptr || image->buffer_view == nullptr)
+					{
+						throw std::runtime_error("glTF base color texture is not embedded in a buffer view.");
+					}
+
+					const cgltf_buffer_view& bufferView = *image->buffer_view;
+					if (bufferView.buffer == nullptr
+						|| bufferView.buffer->data == nullptr
+						|| bufferView.offset > bufferView.buffer->size
+						|| bufferView.size > bufferView.buffer->size - bufferView.offset)
+					{
+						throw std::runtime_error("glTF base color image buffer view is invalid.");
+					}
+
+					const auto* imageBytes = static_cast<const unsigned char*>(bufferView.buffer->data) + bufferView.offset;
+					auto baseColorSRV = TextureLoader::CreateFromMemory(device, imageBytes, bufferView.size);
+					mesh.SetBaseColorTexture(std::move(baseColorSRV));
+				}
+			}
 			model.meshes.push_back(std::move(mesh));
 		}
 	}
