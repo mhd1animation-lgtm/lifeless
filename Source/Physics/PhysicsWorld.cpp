@@ -1,0 +1,346 @@
+#include "PhysicsWorld.h"
+
+#include <Jolt/Jolt.h>
+JPH_SUPPRESS_WARNINGS
+
+#include <Jolt/RegisterTypes.h>
+#include <Jolt/Core/Factory.h>
+#include <Jolt/Core/TempAllocator.h>
+#include <Jolt/Core/JobSystemThreadPool.h>
+#include <Jolt/Physics/PhysicsSettings.h>
+#include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayer.h>
+#include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Body/BodyInterface.h>
+
+#include <algorithm>
+#include <cstdarg>
+#include <cstdio>
+#include <vector>
+
+namespace
+{
+namespace Layers
+{
+static constexpr JPH::ObjectLayer NonMoving = 0;
+static constexpr JPH::ObjectLayer Moving = 1;
+static constexpr JPH::ObjectLayer NumLayers = 2;
+}
+
+namespace BroadPhaseLayers
+{
+static constexpr JPH::BroadPhaseLayer NonMoving(0);
+static constexpr JPH::BroadPhaseLayer Moving(1);
+static constexpr JPH::uint NumLayers = 2;
+}
+
+class ObjectLayerPairFilter final : public JPH::ObjectLayerPairFilter
+{
+public:
+	bool ShouldCollide(JPH::ObjectLayer layerA, JPH::ObjectLayer layerB) const override
+	{
+		if (layerA == Layers::NonMoving)
+		{
+			return layerB == Layers::Moving;
+		}
+		if (layerB == Layers::NonMoving)
+		{
+			return layerA == Layers::Moving;
+		}
+		return layerA == Layers::Moving && layerB == Layers::Moving;
+	}
+};
+
+class BroadPhaseLayerInterface final : public JPH::BroadPhaseLayerInterface
+{
+public:
+	BroadPhaseLayerInterface()
+	{
+		m_objectToBroadPhase[Layers::NonMoving] = BroadPhaseLayers::NonMoving;
+		m_objectToBroadPhase[Layers::Moving] = BroadPhaseLayers::Moving;
+	}
+
+	JPH::uint GetNumBroadPhaseLayers() const override
+	{
+		return BroadPhaseLayers::NumLayers;
+	}
+
+	JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer layer) const override
+	{
+		return m_objectToBroadPhase[layer];
+	}
+
+private:
+	JPH::BroadPhaseLayer m_objectToBroadPhase[Layers::NumLayers]{};
+};
+
+class ObjectVsBroadPhaseLayerFilter final : public JPH::ObjectVsBroadPhaseLayerFilter
+{
+public:
+	bool ShouldCollide(JPH::ObjectLayer layer, JPH::BroadPhaseLayer broadPhaseLayer) const override
+	{
+		if (layer == Layers::NonMoving)
+		{
+			return broadPhaseLayer == BroadPhaseLayers::Moving;
+		}
+		return broadPhaseLayer == BroadPhaseLayers::Moving || broadPhaseLayer == BroadPhaseLayers::NonMoving;
+	}
+};
+
+void TraceImpl(const char* format, ...)
+{
+	va_list arguments;
+	va_start(arguments, format);
+	char buffer[1024]{};
+	vsnprintf(buffer, sizeof(buffer), format, arguments);
+	va_end(arguments);
+}
+
+#ifdef JPH_ENABLE_ASSERTS
+bool AssertFailedImpl(const char* expression, const char* message, const char* file, JPH::uint line)
+{
+	(void)expression;
+	(void)message;
+	(void)file;
+	(void)line;
+	return true;
+}
+#endif
+}
+
+struct PhysicsWorld::Impl
+{
+	JPH::PhysicsSystem physicsSystem;
+	JPH::TempAllocatorImpl tempAllocator{10 * 1024 * 1024};
+	JPH::JobSystemThreadPool jobSystem{2048, 8};
+	BroadPhaseLayerInterface broadPhaseLayerInterface;
+	ObjectVsBroadPhaseLayerFilter objectVsBroadPhaseLayerFilter;
+	ObjectLayerPairFilter objectLayerPairFilter;
+	std::vector<JPH::BodyID> bodies;
+};
+
+namespace
+{
+uint32_t ToUint32(JPH::BodyID bodyId)
+{
+	return bodyId.GetIndexAndSequenceNumber();
+}
+
+JPH::BodyID FromUint32(uint32_t bodyId)
+{
+	return JPH::BodyID(bodyId);
+}
+
+DirectX::XMFLOAT3 ToFloat3(JPH::RVec3Arg position)
+{
+	return {static_cast<float>(position.GetX()), static_cast<float>(position.GetY()), static_cast<float>(position.GetZ())};
+}
+}
+
+PhysicsWorld::PhysicsWorld()
+	: m_impl([]
+	{
+		JPH::RegisterDefaultAllocator();
+		return std::make_unique<Impl>();
+	}())
+{
+	JPH::Trace = TraceImpl;
+#ifdef JPH_ENABLE_ASSERTS
+	JPH::AssertFailed = AssertFailedImpl;
+#endif
+	JPH::Factory::sInstance = new JPH::Factory();
+	JPH::RegisterTypes();
+
+	const JPH::uint maxBodies = 1024;
+	const JPH::uint numBodyMutexes = 0;
+	const JPH::uint maxBodyPairs = 65536;
+	const JPH::uint maxContactConstraints = 10240;
+
+	m_impl->physicsSystem.Init(
+		maxBodies,
+		numBodyMutexes,
+		maxBodyPairs,
+		maxContactConstraints,
+		m_impl->broadPhaseLayerInterface,
+		m_impl->objectVsBroadPhaseLayerFilter,
+		m_impl->objectLayerPairFilter);
+	m_impl->physicsSystem.SetGravity(JPH::Vec3(0.0f, -9.81f, 0.0f));
+	m_initialized = true;
+}
+
+PhysicsWorld::~PhysicsWorld() noexcept
+{
+	Shutdown();
+}
+
+void PhysicsWorld::Shutdown() noexcept
+{
+	if (!m_initialized)
+	{
+		return;
+	}
+
+	if (m_impl)
+	{
+		JPH::BodyInterface& bodyInterface = m_impl->physicsSystem.GetBodyInterface();
+		for (JPH::BodyID bodyId : m_impl->bodies)
+		{
+			if (bodyId.IsInvalid())
+			{
+				continue;
+			}
+			bodyInterface.RemoveBody(bodyId);
+			bodyInterface.DestroyBody(bodyId);
+		}
+		m_impl->bodies.clear();
+	}
+	m_initialized = false;
+	m_accumulator = 0.0f;
+
+	JPH::UnregisterTypes();
+	delete JPH::Factory::sInstance;
+	JPH::Factory::sInstance = nullptr;
+}
+
+void PhysicsWorld::Step(float deltaTime)
+{
+	if (!m_initialized)
+	{
+		return;
+	}
+
+	m_accumulator += std::clamp(deltaTime, 0.0f, 0.1f);
+	constexpr float FixedTimeStep = 1.0f / 60.0f;
+	while (m_accumulator >= FixedTimeStep)
+	{
+		m_impl->physicsSystem.Update(
+			FixedTimeStep,
+			1,
+			&m_impl->tempAllocator,
+			&m_impl->jobSystem);
+		m_accumulator -= FixedTimeStep;
+	}
+}
+
+uint32_t PhysicsWorld::CreateStaticBox(DirectX::XMFLOAT3 position, DirectX::XMFLOAT3 halfExtents)
+{
+	JPH::BoxShapeSettings shapeSettings(JPH::Vec3(halfExtents.x, halfExtents.y, halfExtents.z));
+	JPH::ShapeSettings::ShapeResult shapeResult = shapeSettings.Create();
+	if (shapeResult.HasError())
+	{
+		return 0xFFFFFFFFu;
+	}
+
+	JPH::BodyCreationSettings settings(
+		shapeResult.Get(),
+		JPH::RVec3(position.x, position.y, position.z),
+		JPH::Quat::sIdentity(),
+		JPH::EMotionType::Static,
+		Layers::NonMoving);
+
+	JPH::BodyID bodyId = m_impl->physicsSystem.GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
+	if (!bodyId.IsInvalid())
+	{
+		m_impl->bodies.push_back(bodyId);
+	}
+	return bodyId.IsInvalid() ? 0xFFFFFFFFu : ToUint32(bodyId);
+}
+
+uint32_t PhysicsWorld::CreateDynamicBox(DirectX::XMFLOAT3 position, DirectX::XMFLOAT3 halfExtents, float mass)
+{
+	JPH::BoxShapeSettings shapeSettings(JPH::Vec3(halfExtents.x, halfExtents.y, halfExtents.z));
+	JPH::ShapeSettings::ShapeResult shapeResult = shapeSettings.Create();
+	if (shapeResult.HasError())
+	{
+		return 0xFFFFFFFFu;
+	}
+
+	JPH::BodyCreationSettings settings(
+		shapeResult.Get(),
+		JPH::RVec3(position.x, position.y, position.z),
+		JPH::Quat::sIdentity(),
+		JPH::EMotionType::Dynamic,
+		Layers::Moving);
+	settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+	settings.mMassPropertiesOverride.mMass = mass > 0.0f ? mass : 1.0f;
+
+	JPH::BodyID bodyId = m_impl->physicsSystem.GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::Activate);
+	if (!bodyId.IsInvalid())
+	{
+		m_impl->bodies.push_back(bodyId);
+	}
+	return bodyId.IsInvalid() ? 0xFFFFFFFFu : ToUint32(bodyId);
+}
+
+bool PhysicsWorld::GetBodyTransform(uint32_t bodyId, DirectX::XMFLOAT3& outPosition, DirectX::XMFLOAT3& outRotationDegrees) const
+{
+	if (!m_initialized || bodyId == 0xFFFFFFFFu)
+	{
+		return false;
+	}
+
+	JPH::RVec3 position;
+	JPH::Quat rotation;
+	m_impl->physicsSystem.GetBodyInterface().GetPositionAndRotation(FromUint32(bodyId), position, rotation);
+	const JPH::Vec3 eulerRadians = rotation.GetEulerAngles();
+	outPosition = ToFloat3(position);
+	outRotationDegrees = {
+		DirectX::XMConvertToDegrees(eulerRadians.GetX()),
+		DirectX::XMConvertToDegrees(eulerRadians.GetY()),
+		DirectX::XMConvertToDegrees(eulerRadians.GetZ())};
+	return true;
+}
+
+bool PhysicsWorld::SetBodyTransform(uint32_t bodyId, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT3& rotationDegrees)
+{
+	if (!m_initialized || bodyId == 0xFFFFFFFFu)
+	{
+		return false;
+	}
+
+	JPH::BodyInterface& bodyInterface = m_impl->physicsSystem.GetBodyInterface();
+	const JPH::Quat rotation = JPH::Quat::sEulerAngles(JPH::Vec3(
+		DirectX::XMConvertToRadians(rotationDegrees.x),
+		DirectX::XMConvertToRadians(rotationDegrees.y),
+		DirectX::XMConvertToRadians(rotationDegrees.z)));
+	const JPH::BodyID id = FromUint32(bodyId);
+	bodyInterface.SetPositionAndRotation(id, JPH::RVec3(position.x, position.y, position.z), rotation, JPH::EActivation::Activate);
+	bodyInterface.SetLinearAndAngularVelocity(id, JPH::Vec3::sZero(), JPH::Vec3::sZero());
+	return true;
+}
+
+bool PhysicsWorld::AddImpulse(uint32_t bodyId, const DirectX::XMFLOAT3& impulse)
+{
+	if (!m_initialized || bodyId == 0xFFFFFFFFu)
+	{
+		return false;
+	}
+
+	JPH::BodyInterface& bodyInterface = m_impl->physicsSystem.GetBodyInterface();
+	bodyInterface.AddImpulse(FromUint32(bodyId), JPH::Vec3(impulse.x, impulse.y, impulse.z));
+	bodyInterface.ActivateBody(FromUint32(bodyId));
+	return true;
+}
+
+bool PhysicsWorld::RemoveBody(uint32_t bodyId)
+{
+	if (!m_initialized || bodyId == 0xFFFFFFFFu)
+	{
+		return false;
+	}
+
+	JPH::BodyID id = FromUint32(bodyId);
+	JPH::BodyInterface& bodyInterface = m_impl->physicsSystem.GetBodyInterface();
+	if (!bodyInterface.IsAdded(id))
+	{
+		return false;
+	}
+
+	bodyInterface.RemoveBody(id);
+	bodyInterface.DestroyBody(id);
+	m_impl->bodies.erase(
+		std::remove_if(m_impl->bodies.begin(), m_impl->bodies.end(), [id](JPH::BodyID trackedId) { return trackedId == id; }),
+		m_impl->bodies.end());
+	return true;
+}
