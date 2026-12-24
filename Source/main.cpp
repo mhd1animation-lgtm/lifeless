@@ -17,6 +17,7 @@
 #include <string>
 #include <iterator>
 #include <stdexcept>
+#include <vector>
 
 namespace
 {
@@ -88,6 +89,64 @@ int main()
 			throw std::runtime_error("Failed to create the cube index buffer.");
 		}
 
+		std::vector<Vertex> groundVertices;
+		std::vector<std::uint16_t> groundIndices;
+		constexpr float groundHalfSize = 50.0f;
+		constexpr float groundCellSize = 5.0f;
+		constexpr int groundCellCount = 20;
+		groundVertices.reserve(groundCellCount * groundCellCount * 4);
+		groundIndices.reserve(groundCellCount * groundCellCount * 6);
+		for (int zIndex = 0; zIndex < groundCellCount; ++zIndex)
+		{
+			for (int xIndex = 0; xIndex < groundCellCount; ++xIndex)
+			{
+				const float minX = -groundHalfSize + static_cast<float>(xIndex) * groundCellSize;
+				const float minZ = -groundHalfSize + static_cast<float>(zIndex) * groundCellSize;
+				const float maxX = minX + groundCellSize;
+				const float maxZ = minZ + groundCellSize;
+				const bool alternate = ((xIndex + zIndex) & 1) != 0;
+				const DirectX::XMFLOAT4 color = alternate
+					? DirectX::XMFLOAT4{ 0.20f, 0.24f, 0.28f, 1.0f }
+					: DirectX::XMFLOAT4{ 0.10f, 0.14f, 0.16f, 1.0f };
+
+				const std::uint16_t firstIndex = static_cast<std::uint16_t>(groundVertices.size());
+				groundVertices.push_back({ { minX, -1.0f, minZ }, color });
+				groundVertices.push_back({ { minX, -1.0f, maxZ }, color });
+				groundVertices.push_back({ { maxX, -1.0f, minZ }, color });
+				groundVertices.push_back({ { maxX, -1.0f, maxZ }, color });
+				groundIndices.push_back(firstIndex);
+				groundIndices.push_back(static_cast<std::uint16_t>(firstIndex + 1));
+				groundIndices.push_back(static_cast<std::uint16_t>(firstIndex + 2));
+				groundIndices.push_back(static_cast<std::uint16_t>(firstIndex + 1));
+				groundIndices.push_back(static_cast<std::uint16_t>(firstIndex + 3));
+				groundIndices.push_back(static_cast<std::uint16_t>(firstIndex + 2));
+			}
+		}
+
+		D3D11_BUFFER_DESC groundVertexBufferDesc{};
+		groundVertexBufferDesc.ByteWidth = static_cast<UINT>(groundVertices.size() * sizeof(Vertex));
+		groundVertexBufferDesc.Usage = D3D11_USAGE_DEFAULT;
+		groundVertexBufferDesc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+		D3D11_SUBRESOURCE_DATA groundVertexData{};
+		groundVertexData.pSysMem = groundVertices.data();
+		Microsoft::WRL::ComPtr<ID3D11Buffer> groundVertexBuffer;
+		if (FAILED(device->CreateBuffer(&groundVertexBufferDesc, &groundVertexData, groundVertexBuffer.GetAddressOf())))
+		{
+			throw std::runtime_error("Failed to create the ground vertex buffer.");
+		}
+
+		D3D11_BUFFER_DESC groundIndexBufferDesc{};
+		groundIndexBufferDesc.ByteWidth = static_cast<UINT>(groundIndices.size() * sizeof(std::uint16_t));
+		groundIndexBufferDesc.Usage = D3D11_USAGE_DEFAULT;
+		groundIndexBufferDesc.BindFlags = D3D11_BIND_INDEX_BUFFER;
+		D3D11_SUBRESOURCE_DATA groundIndexData{};
+		groundIndexData.pSysMem = groundIndices.data();
+		Microsoft::WRL::ComPtr<ID3D11Buffer> groundIndexBuffer;
+		if (FAILED(device->CreateBuffer(&groundIndexBufferDesc, &groundIndexData, groundIndexBuffer.GetAddressOf())))
+		{
+			throw std::runtime_error("Failed to create the ground index buffer.");
+		}
+
 		D3D11_BUFFER_DESC transformBufferDesc{};
 		transformBufferDesc.ByteWidth = static_cast<UINT>(sizeof(TransformBuffer));
 		transformBufferDesc.Usage = D3D11_USAGE_DEFAULT;
@@ -103,7 +162,8 @@ int main()
 		Camera camera(static_cast<float>(renderWidth) / static_cast<float>(renderHeight));
 		Time time;
 		Input& input = window.GetInput();
-		input.SetCursorLocked(true, window.GetHWND());
+		bool cursorLocked = true;
+		input.SetCursorLocked(cursorLocked, window.GetHWND());
 
 		const UINT vertexStride = static_cast<UINT>(sizeof(Vertex));
 		constexpr UINT vertexOffset = 0;
@@ -131,6 +191,14 @@ int main()
 				continue;
 			}
 
+			if (input.IsKeyPressed(VK_TAB))
+			{
+				cursorLocked = !cursorLocked;
+				input.SetCursorLocked(cursorLocked, window.GetHWND());
+			}
+
+			camera.Update(time.GetDeltaTime(), input);
+
 			if (width != renderWidth || height != renderHeight)
 			{
 				graphics.Resize(width, height);
@@ -143,12 +211,23 @@ int main()
 			const DirectX::XMMATRIX world = DirectX::XMMatrixRotationY(rotation);
 			const DirectX::XMMATRIX worldViewProjection = world * camera.GetViewProjectionMatrix();
 			TransformBuffer transforms{};
+
+			graphics.BeginFrame(0.06f, 0.12f, 0.18f, 1.0f);
+
+			context->IASetVertexBuffers(0, 1, groundVertexBuffer.GetAddressOf(), &vertexStride, &vertexOffset);
+			context->IASetIndexBuffer(groundIndexBuffer.Get(), DXGI_FORMAT_R16_UINT, 0);
+			DirectX::XMStoreFloat4x4(
+				&transforms.worldViewProjection,
+				DirectX::XMMatrixTranspose(DirectX::XMMatrixIdentity() * camera.GetViewProjectionMatrix()));
+			context->UpdateSubresource(transformBuffer.Get(), 0, nullptr, &transforms, 0, 0);
+			context->DrawIndexed(static_cast<UINT>(groundIndices.size()), 0, 0);
+
+			context->IASetVertexBuffers(0, 1, vertexBuffer.GetAddressOf(), &vertexStride, &vertexOffset);
+			context->IASetIndexBuffer(indexBuffer.Get(), DXGI_FORMAT_R16_UINT, 0);
 			DirectX::XMStoreFloat4x4(
 				&transforms.worldViewProjection,
 				DirectX::XMMatrixTranspose(worldViewProjection));
 			context->UpdateSubresource(transformBuffer.Get(), 0, nullptr, &transforms, 0, 0);
-
-			graphics.BeginFrame(0.06f, 0.12f, 0.18f, 1.0f);
 			context->DrawIndexed(static_cast<UINT>(std::size(indices)), 0, 0);
 			graphics.EndFrame();
 			input.ResetFrameDeltas();

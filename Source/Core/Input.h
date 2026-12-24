@@ -23,6 +23,7 @@ public:
 
 	long GetMouseDeltaX() const noexcept;
 	long GetMouseDeltaY() const noexcept;
+	bool IsCursorLocked() const noexcept;
 	void ResetFrameDeltas() noexcept;
 
 	void SetCursorLocked(bool locked, HWND hwnd);

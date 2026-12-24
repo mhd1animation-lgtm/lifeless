@@ -1,12 +1,86 @@
 #include "Camera.h"
 
+#include "../Core/Input.h"
+
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
+
+namespace
+{
+	constexpr float PitchLimit = DirectX::XMConvertToRadians(89.0f);
+
+	bool IsKeyDown(const Input& input, UINT virtualKey) noexcept
+	{
+		return input.IsKeyDown(virtualKey);
+	}
+
+	bool IsControlDown(const Input& input) noexcept
+	{
+		return IsKeyDown(input, VK_CONTROL)
+			|| IsKeyDown(input, VK_LCONTROL)
+			|| IsKeyDown(input, VK_RCONTROL);
+	}
+
+	bool IsShiftDown(const Input& input) noexcept
+	{
+		return IsKeyDown(input, VK_SHIFT)
+			|| IsKeyDown(input, VK_LSHIFT)
+			|| IsKeyDown(input, VK_RSHIFT);
+	}
+}
 
 Camera::Camera(float aspectRatio)
 {
 	SetAspectRatio(aspectRatio);
 	LookAt(DirectX::XMFLOAT3{ 0.0f, 0.0f, 0.0f });
+}
+
+void Camera::Update(float deltaTime, const Input& input) noexcept
+{
+	const float safeDeltaTime = std::max(deltaTime, 0.0f);
+
+	if (input.IsCursorLocked())
+	{
+		const float smoothing = 1.0f - std::exp(-12.0f * safeDeltaTime);
+		m_smoothedMouseDeltaX += (static_cast<float>(input.GetMouseDeltaX()) - m_smoothedMouseDeltaX) * smoothing;
+		m_smoothedMouseDeltaY += (static_cast<float>(input.GetMouseDeltaY()) - m_smoothedMouseDeltaY) * smoothing;
+
+		m_yaw += m_smoothedMouseDeltaX * m_mouseSensitivity;
+		m_pitch -= m_smoothedMouseDeltaY * m_mouseSensitivity;
+		m_pitch = std::clamp(m_pitch, -PitchLimit, PitchLimit);
+	}
+	else
+	{
+		m_smoothedMouseDeltaX = 0.0f;
+		m_smoothedMouseDeltaY = 0.0f;
+	}
+
+	const float cosYaw = std::cos(m_yaw);
+	const float sinYaw = std::sin(m_yaw);
+	const DirectX::XMVECTOR forward = DirectX::XMVectorSet(sinYaw, 0.0f, cosYaw, 0.0f);
+	const DirectX::XMVECTOR right = DirectX::XMVectorSet(cosYaw, 0.0f, -sinYaw, 0.0f);
+	const DirectX::XMVECTOR up = DirectX::XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
+
+	DirectX::XMVECTOR movement = DirectX::XMVectorZero();
+	if (IsKeyDown(input, 'W')) movement = DirectX::XMVectorAdd(movement, forward);
+	if (IsKeyDown(input, 'S')) movement = DirectX::XMVectorSubtract(movement, forward);
+	if (IsKeyDown(input, 'D')) movement = DirectX::XMVectorAdd(movement, right);
+	if (IsKeyDown(input, 'A')) movement = DirectX::XMVectorSubtract(movement, right);
+	if (IsKeyDown(input, VK_SPACE) || IsKeyDown(input, 'Q')) movement = DirectX::XMVectorAdd(movement, up);
+	if (IsControlDown(input) || IsKeyDown(input, 'E')) movement = DirectX::XMVectorSubtract(movement, up);
+
+	const float movementLength = DirectX::XMVectorGetX(DirectX::XMVector3Length(movement));
+	if (movementLength > 0.0f)
+	{
+		movement = DirectX::XMVectorScale(movement, 1.0f / movementLength);
+		float speed = m_moveSpeed;
+		if (IsShiftDown(input)) speed *= 2.0f;
+
+		movement = DirectX::XMVectorScale(movement, speed * safeDeltaTime);
+		const DirectX::XMVECTOR position = DirectX::XMLoadFloat3(&m_position);
+		DirectX::XMStoreFloat3(&m_position, DirectX::XMVectorAdd(position, movement));
+	}
 }
 
 DirectX::XMMATRIX Camera::GetViewMatrix() const noexcept
@@ -29,6 +103,21 @@ DirectX::XMMATRIX Camera::GetProjectionMatrix() const noexcept
 DirectX::XMMATRIX Camera::GetViewProjectionMatrix() const noexcept
 {
 	return GetViewMatrix() * GetProjectionMatrix();
+}
+
+DirectX::XMVECTOR Camera::GetForwardVector() const noexcept
+{
+	const float cosPitch = std::cos(m_pitch);
+	return DirectX::XMVectorSet(
+		std::sin(m_yaw) * cosPitch,
+		std::sin(m_pitch),
+		std::cos(m_yaw) * cosPitch,
+		0.0f);
+}
+
+DirectX::XMVECTOR Camera::GetRightVector() const noexcept
+{
+	return DirectX::XMVectorSet(std::cos(m_yaw), 0.0f, -std::sin(m_yaw), 0.0f);
 }
 
 void Camera::SetPosition(const DirectX::XMFLOAT3& position) noexcept
@@ -58,4 +147,14 @@ void Camera::SetAspectRatio(float aspect)
 		throw std::invalid_argument("Camera aspect ratio must be positive.");
 	}
 	m_aspectRatio = aspect;
+}
+
+void Camera::SetMoveSpeed(float moveSpeed) noexcept
+{
+	m_moveSpeed = std::max(moveSpeed, 0.0f);
+}
+
+void Camera::SetMouseSensitivity(float mouseSensitivity) noexcept
+{
+	m_mouseSensitivity = std::max(mouseSensitivity, 0.0f);
 }

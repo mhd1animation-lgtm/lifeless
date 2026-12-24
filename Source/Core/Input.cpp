@@ -82,6 +82,11 @@ long Input::GetMouseDeltaY() const noexcept
 	return m_mouseDeltaY;
 }
 
+bool Input::IsCursorLocked() const noexcept
+{
+	return m_cursorLocked;
+}
+
 void Input::ResetFrameDeltas() noexcept
 {
 	m_mouseDeltaX = 0;
