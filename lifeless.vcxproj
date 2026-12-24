@@ -53,10 +53,10 @@
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_DEBUG;_CONSOLE;JPH_OBJECT_STREAM;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)External\imgui;$(ProjectDir)External\imgui\backends;$(ProjectDir)External\cgltf;$(ProjectDir)External\stb;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)External\imgui;$(ProjectDir)External\imgui\backends;$(ProjectDir)External\cgltf;$(ProjectDir)External\stb;$(ProjectDir)External\JoltPhysics;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -73,10 +73,10 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;_CONSOLE;JPH_OBJECT_STREAM;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)External\imgui;$(ProjectDir)External\imgui\backends;$(ProjectDir)External\cgltf;$(ProjectDir)External\stb;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)External\imgui;$(ProjectDir)External\imgui\backends;$(ProjectDir)External\cgltf;$(ProjectDir)External\stb;$(ProjectDir)External\JoltPhysics;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -99,6 +99,7 @@
     <ClInclude Include="Source\Core\Input.h" />
     <ClInclude Include="Source\Core\Time.h" />
     <ClInclude Include="Source\Core\Window.h" />
+    <ClInclude Include="Source\Physics\PhysicsWorld.h" />
     <ClInclude Include="Source\Renderer\Camera.h" />
     <ClInclude Include="Source\Renderer\DX11Context.h" />
     <ClInclude Include="Source\Renderer\Mesh.h" />
@@ -116,6 +117,147 @@
     <ClCompile Include="Source\Core\Time.cpp" />
     <ClCompile Include="Source\Core\Window.cpp" />
     <ClCompile Include="Source\main.cpp" />
+    <ClCompile Include="Source\Physics\PhysicsWorld.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\AABBTree\AABBTreeBuilder.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Compute\ComputeSystem.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Core\Color.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Core\Factory.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Core\IssueReporting.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Core\JobSystemSingleThreaded.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Core\JobSystemThreadPool.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Core\JobSystemWithBarrier.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Core\LinearCurve.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Core\Memory.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Core\Profiler.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Core\RTTI.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Core\Semaphore.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Core\StringTools.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Core\TickCounter.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Geometry\ConvexHullBuilder.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Geometry\ConvexHullBuilder2D.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Geometry\Indexify.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Geometry\OrientedBox.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Math\Vec3.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\ObjectStream\ObjectStream.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\ObjectStream\ObjectStreamBinaryIn.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\ObjectStream\ObjectStreamBinaryOut.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\ObjectStream\ObjectStreamIn.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\ObjectStream\ObjectStreamOut.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\ObjectStream\ObjectStreamTextIn.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\ObjectStream\ObjectStreamTextOut.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\ObjectStream\SerializableObject.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\ObjectStream\TypeDeclarations.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Body\Body.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Body\BodyCreationSettings.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Body\BodyInterface.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Body\BodyManager.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Body\MassProperties.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Body\MotionProperties.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Character\Character.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Character\CharacterBase.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Character\CharacterVirtual.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\BroadPhase\BroadPhase.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\BroadPhase\BroadPhaseBruteForce.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\BroadPhase\BroadPhaseQuadTree.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\BroadPhase\QuadTree.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\CastConvexVsTriangles.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\CastSphereVsTriangles.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\CollideConvexVsTriangles.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\CollideSphereVsTriangles.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\CollisionDispatch.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\CollisionGroup.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\EstimateCollisionResponse.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\GroupFilter.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\GroupFilterTable.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\ManifoldBetweenTwoFaces.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\NarrowPhaseQuery.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\NarrowPhaseStats.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\PhysicsMaterial.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\PhysicsMaterialSimple.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\BoxShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\CapsuleShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\CompoundShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\ConvexHullShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\ConvexShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\CylinderShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\DecoratedShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\EmptyShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\HeightFieldShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\MeshShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\MutableCompoundShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\OffsetCenterOfMassShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\PlaneShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\RotatedTranslatedShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\ScaledShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\Shape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\SphereShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\StaticCompoundShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\TaperedCapsuleShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\TaperedCylinderShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\Shape\TriangleShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Collision\TransformedShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\ConeConstraint.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\Constraint.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\ConstraintManager.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\ContactConstraintManager.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\DistanceConstraint.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\FixedConstraint.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\GearConstraint.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\HingeConstraint.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\MotorSettings.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\PathConstraint.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\PathConstraintPath.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\PathConstraintPathHermite.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\PointConstraint.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\PulleyConstraint.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\RackAndPinionConstraint.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\SixDOFConstraint.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\SliderConstraint.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\SpringSettings.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\SwingTwistConstraint.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Constraints\TwoBodyConstraint.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\DeterminismLog.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Hair\Hair.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Hair\HairSettings.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Hair\HairShaders.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Hair\RegisterHair.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\IslandBuilder.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\LargeIslandSplitter.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\PhysicsScene.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\PhysicsSystem.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\PhysicsUpdateContext.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Ragdoll\Ragdoll.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\SoftBody\SoftBodyCreationSettings.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\SoftBody\SoftBodyMotionProperties.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\SoftBody\SoftBodyShape.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\SoftBody\SoftBodySharedSettings.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\StateRecorderImpl.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Vehicle\MotorcycleController.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Vehicle\TrackedVehicleController.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Vehicle\VehicleAntiRollBar.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Vehicle\VehicleCollisionTester.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Vehicle\VehicleConstraint.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Vehicle\VehicleController.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Vehicle\VehicleDifferential.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Vehicle\VehicleEngine.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Vehicle\VehicleTrack.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Vehicle\VehicleTransmission.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Vehicle\Wheel.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Physics\Vehicle\WheeledVehicleController.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\RegisterTypes.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Renderer\DebugRenderer.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Renderer\DebugRendererPlayback.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Renderer\DebugRendererRecorder.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Renderer\DebugRendererSimple.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Shaders\HairWrapper.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Shaders\TestComputeWrapper.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Skeleton\SkeletalAnimation.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Skeleton\Skeleton.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Skeleton\SkeletonMapper.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\Skeleton\SkeletonPose.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\TriangleSplitter\TriangleSplitter.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\TriangleSplitter\TriangleSplitterBinning.cpp" />
+    <ClCompile Include="External\JoltPhysics\Jolt\TriangleSplitter\TriangleSplitterMean.cpp" />
     <ClCompile Include="Source\Renderer\Camera.cpp" />
     <ClCompile Include="Source\Renderer\DX11Context.cpp" />
     <ClCompile Include="Source\Renderer\Mesh.cpp" />

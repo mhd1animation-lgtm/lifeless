@@ -7,6 +7,7 @@
 #include "Renderer/Shader.h"
 #include "Renderer/Skybox.h"
 #include "Scene/Scene.h"
+#include "Physics/PhysicsWorld.h"
 #include "UI/DebugUI.h"
 
 #include <DirectXMath.h>
@@ -241,6 +242,9 @@ int main()
 		Time time;
 		Input& input = window.GetInput();
 		Scene scene(device);
+		PhysicsWorld physicsWorld;
+		physicsWorld.CreateStaticBox({ 0.0f, -0.5f, 0.0f }, { 50.0f, 0.5f, 50.0f });
+		DebugUI::PhysicsSettings physicsSettings;
 		const std::filesystem::path modelPath = "Assets/test_model.glb";
 		std::shared_ptr<Model> sharedModel;
 		std::string modelStatus;
@@ -269,15 +273,24 @@ int main()
 		}
 
 		Transform centerTransform;
-		scene.AddEntity("King_Center", sharedModel, centerTransform);
+		centerTransform.position = { 0.0f, 5.0f, 0.0f };
+		Entity& centerEntity = scene.AddEntity("King_Center", sharedModel, centerTransform);
+		centerEntity.hasPhysics = true;
+		centerEntity.physicsBodyId = physicsWorld.CreateDynamicBox(centerEntity.transform.position, centerEntity.colliderHalfExtents);
+
 		Transform leftTransform;
-		leftTransform.position = { -2.5f, 0.0f, 1.5f };
+		leftTransform.position = { -2.5f, 4.0f, 1.5f };
 		leftTransform.rotation.y = -15.0f;
-		scene.AddEntity("King_Left", sharedModel, leftTransform);
+		Entity& leftEntity = scene.AddEntity("King_Left", sharedModel, leftTransform);
+		leftEntity.hasPhysics = true;
+		leftEntity.physicsBodyId = physicsWorld.CreateDynamicBox(leftEntity.transform.position, leftEntity.colliderHalfExtents);
+
 		Transform rightTransform;
-		rightTransform.position = { 2.5f, 0.0f, -1.0f };
+		rightTransform.position = { 2.5f, 3.0f, -1.0f };
 		rightTransform.scale = { 0.9f, 0.9f, 0.9f };
-		scene.AddEntity("King_Right", sharedModel, rightTransform);
+		Entity& rightEntity = scene.AddEntity("King_Right", sharedModel, rightTransform);
+		rightEntity.hasPhysics = true;
+		rightEntity.physicsBodyId = physicsWorld.CreateDynamicBox(rightEntity.transform.position, rightEntity.colliderHalfExtents);
 
 		const std::size_t meshCount = sharedModel ? sharedModel->meshes.size() : 1;
 		std::size_t triangleCount = sharedModel ? 0 : cubeIndices.size() / 3;
@@ -358,6 +371,8 @@ int main()
 			DebugUI::BeginFrame(
 				camera,
 				scene,
+				physicsWorld,
+				physicsSettings,
 				time.GetFPS(),
 				time.GetDeltaTime() * 1000.0f,
 				sceneSettings,
@@ -382,6 +397,21 @@ int main()
 				camera.SetAspectRatio(static_cast<float>(width) / static_cast<float>(height));
 				renderWidth = width;
 				renderHeight = height;
+			}
+
+			if (physicsSettings.simulatePhysics)
+			{
+				physicsWorld.Step(time.GetDeltaTime());
+				for (Entity& entity : scene.GetEntities())
+				{
+					if (entity.hasPhysics && !entity.isStatic)
+					{
+						physicsWorld.GetBodyTransform(
+							entity.physicsBodyId,
+							entity.transform.position,
+							entity.transform.rotation);
+					}
+				}
 			}
 
 			if (!sharedModel)

@@ -4,6 +4,7 @@
 #include "../Renderer/Camera.h"
 #include "../Renderer/DX11Context.h"
 #include "../Scene/Scene.h"
+#include "../Physics/PhysicsWorld.h"
 
 #include <imgui.h>
 #include <imgui_impl_dx11.h>
@@ -104,6 +105,8 @@ namespace DebugUI
 	void BeginFrame(
 		Camera& camera,
 		Scene& scene,
+		PhysicsWorld& physicsWorld,
+		PhysicsSettings& physicsSettings,
 		float fps,
 		float frameTimeMilliseconds,
 		SceneSettings& sceneSettings,
@@ -167,15 +170,76 @@ namespace DebugUI
 				Entity& selectedEntity = entities[g_selectedEntityIndex];
 				ImGui::Checkbox("Visible", &selectedEntity.visible);
 				ImGui::Checkbox("Cast Shadows", &selectedEntity.castShadows);
+				ImGui::Text("Has Physics: %s", selectedEntity.hasPhysics ? "Yes" : "No");
+				ImGui::Text("Is Static: %s", selectedEntity.isStatic ? "Yes" : "No");
+				ImGui::DragFloat3("Collider Half Extents", &selectedEntity.colliderHalfExtents.x, 0.05f, 0.05f, 100.0f);
+
+				DirectX::XMFLOAT3 previousPosition = selectedEntity.transform.position;
 				ImGui::DragFloat3("Position", &selectedEntity.transform.position.x, 0.1f);
+				if (selectedEntity.hasPhysics && !selectedEntity.isStatic
+					&& (previousPosition.x != selectedEntity.transform.position.x
+						|| previousPosition.y != selectedEntity.transform.position.y
+						|| previousPosition.z != selectedEntity.transform.position.z))
+				{
+					physicsWorld.SetBodyTransform(
+						selectedEntity.physicsBodyId,
+						selectedEntity.transform.position,
+						selectedEntity.transform.rotation);
+				}
+				DirectX::XMFLOAT3 previousRotation = selectedEntity.transform.rotation;
 				ImGui::DragFloat3("Rotation (deg)", &selectedEntity.transform.rotation.x, 0.5f);
+				if (selectedEntity.hasPhysics && !selectedEntity.isStatic
+					&& (previousRotation.x != selectedEntity.transform.rotation.x
+						|| previousRotation.y != selectedEntity.transform.rotation.y
+						|| previousRotation.z != selectedEntity.transform.rotation.z))
+				{
+					physicsWorld.SetBodyTransform(
+						selectedEntity.physicsBodyId,
+						selectedEntity.transform.position,
+						selectedEntity.transform.rotation);
+				}
 				ImGui::DragFloat3("Scale", &selectedEntity.transform.scale.x, 0.05f);
 				if (ImGui::Button("Duplicate Selected"))
 				{
 					Entity duplicate = selectedEntity;
 					duplicate.name += " Copy";
+					duplicate.hasPhysics = false;
+					duplicate.isStatic = false;
+					duplicate.physicsBodyId = 0xFFFFFFFFu;
 					scene.AddEntity(std::move(duplicate));
 					g_selectedEntityIndex = entities.size() - 1;
+				}
+			}
+		}
+		ImGui::Separator();
+		if (ImGui::CollapsingHeader("Physics", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			ImGui::Checkbox("Simulate Physics", &physicsSettings.simulatePhysics);
+			if (ImGui::Button("Drop / Reset Entities"))
+			{
+				std::vector<Entity>& entities = scene.GetEntities();
+				std::size_t physicsIndex = 0;
+				for (Entity& entity : entities)
+				{
+					if (!entity.hasPhysics || entity.isStatic)
+					{
+						continue;
+					}
+
+					DirectX::XMFLOAT3 resetPosition = entity.transform.position;
+					resetPosition.y = 2.0f + static_cast<float>(physicsIndex) * 1.5f;
+					physicsWorld.SetBodyTransform(entity.physicsBodyId, resetPosition, { 0.0f, 0.0f, 0.0f });
+					entity.transform.position = resetPosition;
+					entity.transform.rotation = { 0.0f, 0.0f, 0.0f };
+					++physicsIndex;
+				}
+			}
+			if (ImGui::Button("Impulse Selected Up") && g_selectedEntityIndex < scene.GetEntities().size())
+			{
+				Entity& selectedEntity = scene.GetEntities()[g_selectedEntityIndex];
+				if (selectedEntity.hasPhysics && !selectedEntity.isStatic)
+				{
+					physicsWorld.AddImpulse(selectedEntity.physicsBodyId, { 0.0f, 5.0f, 0.0f });
 				}
 			}
 		}

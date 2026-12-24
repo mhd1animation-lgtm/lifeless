@@ -12,6 +12,7 @@
 
 class Camera;
 class DX11Context;
+class PhysicsWorld;
 class Scene;
 class Window;
 
@@ -32,11 +33,18 @@ namespace DebugUI
 		bool enableShadows = true;
 	};
 
+	struct PhysicsSettings final
+	{
+		bool simulatePhysics = true;
+	};
+
 	void Init(const Window& window, const DX11Context& graphics);
 	void Shutdown() noexcept;
 	void BeginFrame(
 		Camera& camera,
 		Scene& scene,
+		PhysicsWorld& physicsWorld,
+		PhysicsSettings& physicsSettings,
 		float fps,
 		float frameTimeMilliseconds,
 		SceneSettings& sceneSettings,
