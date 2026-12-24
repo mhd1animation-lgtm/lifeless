@@ -69,8 +69,8 @@ void Camera::Update(float deltaTime, const Input& input, bool allowMouseLook) no
 		if (IsKeyDown(input, 'S')) movement = DirectX::XMVectorSubtract(movement, forward);
 		if (IsKeyDown(input, 'D')) movement = DirectX::XMVectorAdd(movement, right);
 		if (IsKeyDown(input, 'A')) movement = DirectX::XMVectorSubtract(movement, right);
-		if (IsKeyDown(input, VK_SPACE) || IsKeyDown(input, 'Q')) movement = DirectX::XMVectorAdd(movement, up);
-		if (IsControlDown(input) || IsKeyDown(input, 'E')) movement = DirectX::XMVectorSubtract(movement, up);
+		if (IsKeyDown(input, VK_SPACE) || IsKeyDown(input, 'E')) movement = DirectX::XMVectorAdd(movement, up);
+		if (IsControlDown(input) || IsKeyDown(input, 'Q')) movement = DirectX::XMVectorSubtract(movement, up);
 	}
 
 	const float movementLength = DirectX::XMVectorGetX(DirectX::XMVector3Length(movement));
