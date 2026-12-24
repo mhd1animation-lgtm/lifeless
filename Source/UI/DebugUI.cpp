@@ -1,5 +1,6 @@
 #include "DebugUI.h"
 
+#include "../Core/Logger.h"
 #include "../Core/Window.h"
 #include "../Renderer/Camera.h"
 #include "../Renderer/DX11Context.h"
@@ -21,6 +22,10 @@ namespace
 	bool g_win32Initialized = false;
 	bool g_dx11Initialized = false;
 	std::size_t g_selectedEntityIndex = 0;
+	bool g_showInfoLogs = true;
+	bool g_showWarnLogs = true;
+	bool g_showErrorLogs = true;
+	bool g_autoScrollLogs = true;
 
 	void ApplyPetroleumBlueStyle()
 	{
@@ -107,6 +112,7 @@ namespace DebugUI
 		Scene& scene,
 		PhysicsWorld& physicsWorld,
 		PhysicsSettings& physicsSettings,
+		PlayerSettings& playerSettings,
 		float fps,
 		float frameTimeMilliseconds,
 		SceneSettings& sceneSettings,
@@ -143,6 +149,72 @@ namespace DebugUI
 		ImGui::SliderFloat("Fallback cube rotation speed", &sceneSettings.cubeRotationSpeed, 0.0f, 4.0f, "%.2f rad/s");
 		ImGui::ColorEdit4("Clear/background color", sceneSettings.clearColor);
 		ImGui::Separator();
+		if (ImGui::CollapsingHeader("Console / Log"))
+		{
+			ImGui::Checkbox("Info", &g_showInfoLogs);
+			ImGui::SameLine();
+			ImGui::Checkbox("Warn", &g_showWarnLogs);
+			ImGui::SameLine();
+			ImGui::Checkbox("Error", &g_showErrorLogs);
+			if (ImGui::Button("Clear"))
+			{
+				Logger::Clear();
+			}
+			ImGui::SameLine();
+			ImGui::Checkbox("Auto-scroll", &g_autoScrollLogs);
+
+			if (ImGui::BeginChild("LogEntries", ImVec2(0.0f, 150.0f), true))
+			{
+				const bool wasAtBottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
+				bool hasVisibleEntries = false;
+				for (const LogEntry& entry : Logger::GetEntries())
+				{
+					ImVec4 color;
+					const char* levelName;
+					switch (entry.level)
+					{
+					case LogLevel::Info:
+						if (!g_showInfoLogs)
+						{
+							continue;
+						}
+						color = ImVec4(0.88f, 0.91f, 0.94f, 1.0f);
+						levelName = "INFO";
+						break;
+					case LogLevel::Warn:
+						if (!g_showWarnLogs)
+						{
+							continue;
+						}
+						color = ImVec4(1.0f, 0.76f, 0.25f, 1.0f);
+						levelName = "WARN";
+						break;
+					case LogLevel::Error:
+						if (!g_showErrorLogs)
+						{
+							continue;
+						}
+						color = ImVec4(1.0f, 0.35f, 0.32f, 1.0f);
+						levelName = "ERROR";
+						break;
+					default:
+						continue;
+					}
+
+					hasVisibleEntries = true;
+					ImGui::TextColored(color, "[%s] [%s] %s", entry.timestamp.c_str(), levelName, entry.message.c_str());
+				}
+				if (!hasVisibleEntries)
+				{
+					ImGui::TextDisabled("No log entries.");
+				}
+				if (g_autoScrollLogs && wasAtBottom)
+				{
+					ImGui::SetScrollHereY(1.0f);
+				}
+			}
+			ImGui::EndChild();
+		}
 		if (ImGui::CollapsingHeader("Scene Hierarchy", ImGuiTreeNodeFlags_DefaultOpen))
 		{
 			std::vector<Entity>& entities = scene.GetEntities();
@@ -251,6 +323,16 @@ namespace DebugUI
 					physicsWorld.AddImpulse(selectedEntity.physicsBodyId, { 0.0f, 5.0f, 0.0f });
 				}
 			}
+		}
+		ImGui::Separator();
+		if (ImGui::CollapsingHeader("Player", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			ImGui::Checkbox("FPS Player Mode", &playerSettings.fpsPlayerMode);
+			ImGui::DragFloat("Walk Speed", &playerSettings.walkSpeed, 0.1f, 0.0f, 20.0f, "%.1f m/s");
+			ImGui::DragFloat("Jump Velocity", &playerSettings.jumpVelocity, 0.1f, 0.0f, 20.0f, "%.1f m/s");
+			const DirectX::XMFLOAT3 playerPosition = physicsWorld.GetCharacterPosition();
+			ImGui::Text("Grounded: %s", physicsWorld.IsCharacterGrounded() ? "Yes" : "No");
+			ImGui::Text("Player Pos: %.2f, %.2f, %.2f", playerPosition.x, playerPosition.y, playerPosition.z);
 		}
 		ImGui::Separator();
 		ImGui::TextUnformatted("PBR Lighting");

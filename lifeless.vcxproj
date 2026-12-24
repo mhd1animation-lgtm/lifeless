@@ -97,9 +97,11 @@
     <ClInclude Include="Source\Assets\ModelLoader.h" />
     <ClInclude Include="Source\Assets\TextureLoader.h" />
     <ClInclude Include="Source\Core\Input.h" />
+    <ClInclude Include="Source\Core\Logger.h" />
     <ClInclude Include="Source\Core\Time.h" />
     <ClInclude Include="Source\Core\Window.h" />
     <ClInclude Include="Source\Physics\PhysicsWorld.h" />
+    <ClInclude Include="Source\Player\PlayerController.h" />
     <ClInclude Include="Source\Renderer\Camera.h" />
     <ClInclude Include="Source\Renderer\DX11Context.h" />
     <ClInclude Include="Source\Renderer\Mesh.h" />
@@ -114,6 +116,7 @@
     <ClCompile Include="Source\Assets\ModelLoader.cpp" />
     <ClCompile Include="Source\Assets\TextureLoader.cpp" />
     <ClCompile Include="Source\Core\Input.cpp" />
+    <ClCompile Include="Source\Core\Logger.cpp" />
     <ClCompile Include="Source\Core\Time.cpp" />
     <ClCompile Include="Source\Core\Window.cpp" />
     <ClCompile Include="Source\main.cpp" />
@@ -258,6 +261,7 @@
     <ClCompile Include="External\JoltPhysics\Jolt\TriangleSplitter\TriangleSplitter.cpp" />
     <ClCompile Include="External\JoltPhysics\Jolt\TriangleSplitter\TriangleSplitterBinning.cpp" />
     <ClCompile Include="External\JoltPhysics\Jolt\TriangleSplitter\TriangleSplitterMean.cpp" />
+    <ClCompile Include="Source\Player\PlayerController.cpp" />
     <ClCompile Include="Source\Renderer\Camera.cpp" />
     <ClCompile Include="Source\Renderer\DX11Context.cpp" />
     <ClCompile Include="Source\Renderer\Mesh.cpp" />

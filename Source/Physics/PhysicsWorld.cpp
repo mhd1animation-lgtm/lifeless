@@ -10,7 +10,11 @@ JPH_SUPPRESS_WARNINGS
 #include <Jolt/Physics/PhysicsSettings.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayer.h>
+#include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
+#include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyInterface.h>
 
@@ -118,6 +122,9 @@ struct PhysicsWorld::Impl
 	ObjectVsBroadPhaseLayerFilter objectVsBroadPhaseLayerFilter;
 	ObjectLayerPairFilter objectLayerPairFilter;
 	std::vector<JPH::BodyID> bodies;
+	JPH::BodyID characterBodyId;
+	float characterHeight = 0.0f;
+	float characterJumpVelocity = 6.0f;
 };
 
 namespace
@@ -273,6 +280,109 @@ uint32_t PhysicsWorld::CreateDynamicBox(DirectX::XMFLOAT3 position, DirectX::XMF
 	return bodyId.IsInvalid() ? 0xFFFFFFFFu : ToUint32(bodyId);
 }
 
+bool PhysicsWorld::CreateCharacter(DirectX::XMFLOAT3 startPos, float height, float radius)
+{
+	if (!m_initialized || height <= 0.0f || radius <= 0.0f || height < radius * 2.0f)
+	{
+		return false;
+	}
+
+	if (!m_impl->characterBodyId.IsInvalid())
+	{
+		RemoveBody(ToUint32(m_impl->characterBodyId));
+	}
+
+	JPH::CapsuleShapeSettings shapeSettings((height - radius * 2.0f) * 0.5f, radius);
+	JPH::ShapeSettings::ShapeResult shapeResult = shapeSettings.Create();
+	if (shapeResult.HasError())
+	{
+		return false;
+	}
+
+	JPH::BodyCreationSettings settings(
+		shapeResult.Get(),
+		JPH::RVec3(startPos.x, startPos.y + height * 0.5f, startPos.z),
+		JPH::Quat::sIdentity(),
+		JPH::EMotionType::Dynamic,
+		Layers::Moving);
+	settings.mAllowedDOFs = JPH::EAllowedDOFs::TranslationX
+		| JPH::EAllowedDOFs::TranslationY
+		| JPH::EAllowedDOFs::TranslationZ;
+	settings.mLinearDamping = 0.0f;
+	settings.mAllowSleeping = false;
+
+	JPH::BodyID bodyId = m_impl->physicsSystem.GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::Activate);
+	if (bodyId.IsInvalid())
+	{
+		return false;
+	}
+
+	m_impl->characterBodyId = bodyId;
+	m_impl->characterHeight = height;
+	m_impl->bodies.push_back(bodyId);
+	return true;
+}
+
+void PhysicsWorld::UpdateCharacter(float deltaTime, DirectX::XMFLOAT3 moveInput, bool jumpRequested)
+{
+	if (!m_initialized || m_impl->characterBodyId.IsInvalid() || deltaTime <= 0.0f)
+	{
+		return;
+	}
+
+	JPH::BodyInterface& bodyInterface = m_impl->physicsSystem.GetBodyInterface();
+	JPH::Vec3 velocity = bodyInterface.GetLinearVelocity(m_impl->characterBodyId);
+	velocity.SetX(moveInput.x);
+	velocity.SetZ(moveInput.z);
+	if (jumpRequested && IsCharacterGrounded())
+	{
+		velocity.SetY(m_impl->characterJumpVelocity);
+	}
+	bodyInterface.SetLinearVelocity(m_impl->characterBodyId, velocity);
+}
+
+DirectX::XMFLOAT3 PhysicsWorld::GetCharacterPosition() const
+{
+	if (!m_initialized || m_impl->characterBodyId.IsInvalid())
+	{
+		return {};
+	}
+
+	DirectX::XMFLOAT3 position = ToFloat3(
+		m_impl->physicsSystem.GetBodyInterface().GetPosition(m_impl->characterBodyId));
+	position.y -= m_impl->characterHeight * 0.5f;
+	return position;
+}
+
+bool PhysicsWorld::IsCharacterGrounded() const
+{
+	if (!m_initialized || m_impl->characterBodyId.IsInvalid())
+	{
+		return false;
+	}
+
+	const DirectX::XMFLOAT3 feetPosition = GetCharacterPosition();
+	const JPH::RRayCast ray(
+		JPH::RVec3(feetPosition.x, feetPosition.y + 0.05f, feetPosition.z),
+		JPH::Vec3(0.0f, -0.15f, 0.0f));
+	JPH::RayCastResult hit;
+	JPH::IgnoreSingleBodyFilter ignoreCharacter(m_impl->characterBodyId);
+	return m_impl->physicsSystem.GetNarrowPhaseQuery().CastRay(
+		ray,
+		hit,
+		JPH::BroadPhaseLayerFilter{},
+		JPH::ObjectLayerFilter{},
+		ignoreCharacter);
+}
+
+void PhysicsWorld::SetCharacterJumpVelocity(float jumpVelocity) noexcept
+{
+	if (m_impl)
+	{
+		m_impl->characterJumpVelocity = std::max(jumpVelocity, 0.0f);
+	}
+}
+
 bool PhysicsWorld::GetBodyTransform(uint32_t bodyId, DirectX::XMFLOAT3& outPosition, DirectX::XMFLOAT3& outRotationDegrees) const
 {
 	if (!m_initialized || bodyId == 0xFFFFFFFFu)
@@ -339,6 +449,11 @@ bool PhysicsWorld::RemoveBody(uint32_t bodyId)
 
 	bodyInterface.RemoveBody(id);
 	bodyInterface.DestroyBody(id);
+	if (id == m_impl->characterBodyId)
+	{
+		m_impl->characterBodyId = JPH::BodyID();
+		m_impl->characterHeight = 0.0f;
+	}
 	m_impl->bodies.erase(
 		std::remove_if(m_impl->bodies.begin(), m_impl->bodies.end(), [id](JPH::BodyID trackedId) { return trackedId == id; }),
 		m_impl->bodies.end());

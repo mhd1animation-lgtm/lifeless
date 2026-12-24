@@ -36,7 +36,7 @@ Camera::Camera(float aspectRatio)
 	LookAt(DirectX::XMFLOAT3{ 0.0f, 0.0f, 0.0f });
 }
 
-void Camera::Update(float deltaTime, const Input& input, bool allowMouseLook) noexcept
+void Camera::Update(float deltaTime, const Input& input, bool allowMouseLook, bool allowMovement) noexcept
 {
 	const float safeDeltaTime = std::max(deltaTime, 0.0f);
 
@@ -63,7 +63,7 @@ void Camera::Update(float deltaTime, const Input& input, bool allowMouseLook) no
 	const DirectX::XMVECTOR up = DirectX::XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
 
 	DirectX::XMVECTOR movement = DirectX::XMVectorZero();
-	if (allowMouseLook)
+	if (allowMouseLook && allowMovement)
 	{
 		if (IsKeyDown(input, 'W')) movement = DirectX::XMVectorAdd(movement, forward);
 		if (IsKeyDown(input, 'S')) movement = DirectX::XMVectorSubtract(movement, forward);
@@ -123,6 +123,11 @@ DirectX::XMVECTOR Camera::GetForwardVector() const noexcept
 DirectX::XMVECTOR Camera::GetRightVector() const noexcept
 {
 	return DirectX::XMVectorSet(std::cos(m_yaw), 0.0f, -std::sin(m_yaw), 0.0f);
+}
+
+float Camera::GetYawRadians() const noexcept
+{
+	return m_yaw;
 }
 
 const DirectX::XMFLOAT3& Camera::GetPosition() const noexcept

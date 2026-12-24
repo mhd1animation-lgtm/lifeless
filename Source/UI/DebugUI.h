@@ -38,6 +38,13 @@ namespace DebugUI
 		bool simulatePhysics = true;
 	};
 
+	struct PlayerSettings final
+	{
+		bool fpsPlayerMode = false;
+		float walkSpeed = 5.0f;
+		float jumpVelocity = 6.0f;
+	};
+
 	void Init(const Window& window, const DX11Context& graphics);
 	void Shutdown() noexcept;
 	void BeginFrame(
@@ -45,6 +52,7 @@ namespace DebugUI
 		Scene& scene,
 		PhysicsWorld& physicsWorld,
 		PhysicsSettings& physicsSettings,
+		PlayerSettings& playerSettings,
 		float fps,
 		float frameTimeMilliseconds,
 		SceneSettings& sceneSettings,

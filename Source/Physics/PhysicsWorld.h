@@ -24,6 +24,11 @@ public:
 		DirectX::XMFLOAT3 position,
 		DirectX::XMFLOAT3 halfExtents,
 		float mass = 1.0f);
+	bool CreateCharacter(DirectX::XMFLOAT3 startPos, float height = 1.8f, float radius = 0.35f);
+	void UpdateCharacter(float deltaTime, DirectX::XMFLOAT3 moveInput, bool jumpRequested);
+	DirectX::XMFLOAT3 GetCharacterPosition() const;
+	bool IsCharacterGrounded() const;
+	void SetCharacterJumpVelocity(float jumpVelocity) noexcept;
 
 	bool GetBodyTransform(uint32_t bodyId, DirectX::XMFLOAT3& outPosition, DirectX::XMFLOAT3& outRotationDegrees) const;
 	bool SetBodyTransform(uint32_t bodyId, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT3& rotationDegrees);

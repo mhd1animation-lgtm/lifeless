@@ -1,4 +1,5 @@
 #include "Core/Input.h"
+#include "Core/Logger.h"
 #include "Core/Time.h"
 #include "Core/Window.h"
 #include "Assets/ModelLoader.h"
@@ -8,6 +9,7 @@
 #include "Renderer/Skybox.h"
 #include "Scene/Scene.h"
 #include "Physics/PhysicsWorld.h"
+#include "Player/PlayerController.h"
 #include "UI/DebugUI.h"
 
 #include <DirectXMath.h>
@@ -55,6 +57,14 @@ namespace
 	};
 	static_assert(sizeof(MaterialLightingBuffer) % 16 == 0);
 
+	struct LoggerShutdownGuard final
+	{
+		~LoggerShutdownGuard()
+		{
+			Logger::Shutdown();
+		}
+	};
+
 	struct DebugUIShutdownGuard final
 	{
 		~DebugUIShutdownGuard()
@@ -68,9 +78,14 @@ int main()
 {
 	try
 	{
+		Logger::Initialize();
+		LoggerShutdownGuard loggerShutdownGuard;
+		LOG_INFO("Engine initialized.");
+
 		Window window(1280, 720, L"lifeless");
 		DX11Context graphics;
 		graphics.Initialize(window.GetHWND(), window.GetWidth(), window.GetHeight());
+		LOG_INFO("D3D11 device ready.");
 		DebugUI::Init(window, graphics);
 		DebugUIShutdownGuard debugUIShutdownGuard;
 
@@ -244,7 +259,14 @@ int main()
 		Scene scene(device);
 		PhysicsWorld physicsWorld;
 		physicsWorld.CreateStaticBox({ 0.0f, -0.5f, 0.0f }, { 50.0f, 0.5f, 50.0f });
+		if (!physicsWorld.CreateCharacter({ 0.0f, 1.0f, -6.0f }))
+		{
+			throw std::runtime_error("Failed to create the FPS player character.");
+		}
+		LOG_INFO("Physics world ready.");
+		PlayerController playerController;
 		DebugUI::PhysicsSettings physicsSettings;
+		DebugUI::PlayerSettings playerSettings;
 		const std::filesystem::path modelPath = "Assets/test_model.glb";
 		std::shared_ptr<Model> sharedModel;
 		std::string modelStatus;
@@ -309,6 +331,7 @@ int main()
 		rightTransform.scale = { 0.9f, 0.9f, 0.9f };
 		Entity& rightEntity = scene.AddEntity("King_Right", sharedModel, rightTransform);
 		attachPhysicsBody(rightEntity);
+		LOG_INFO("Scene loaded with {} entities.", scene.GetEntities().size());
 
 		const std::size_t meshCount = sharedModel ? sharedModel->meshes.size() : 1;
 		std::size_t triangleCount = sharedModel ? 0 : cubeIndices.size() / 3;
@@ -391,6 +414,7 @@ int main()
 				scene,
 				physicsWorld,
 				physicsSettings,
+				playerSettings,
 				time.GetFPS(),
 				time.GetDeltaTime() * 1000.0f,
 				sceneSettings,
@@ -407,7 +431,17 @@ int main()
 				cursorLocked = allowMouseLook;
 				input.SetCursorLocked(cursorLocked, window.GetHWND());
 			}
-			camera.Update(time.GetDeltaTime(), input, allowMouseLook);
+			camera.Update(time.GetDeltaTime(), input, allowMouseLook, !playerSettings.fpsPlayerMode);
+			if (playerSettings.fpsPlayerMode)
+			{
+				playerController.Update(
+					time.GetDeltaTime(),
+					input,
+					camera,
+					physicsWorld,
+					playerSettings.walkSpeed,
+					playerSettings.jumpVelocity);
+			}
 
 			if (width != renderWidth || height != renderHeight)
 			{
@@ -417,9 +451,13 @@ int main()
 				renderHeight = height;
 			}
 
-			if (physicsSettings.simulatePhysics)
+			if (physicsSettings.simulatePhysics || playerSettings.fpsPlayerMode)
 			{
 				physicsWorld.Step(time.GetDeltaTime());
+				if (playerSettings.fpsPlayerMode)
+				{
+					playerController.SyncCamera(physicsWorld, camera);
+				}
 				for (Entity& entity : scene.GetEntities())
 				{
 					if (entity.hasPhysics && !entity.isStatic)
