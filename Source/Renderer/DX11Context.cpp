@@ -51,6 +51,24 @@ void DX11Context::Initialize(HWND hwnd, std::uint32_t width, std::uint32_t heigh
 	m_width = width;
 	m_height = height;
 	CreateRenderTarget();
+	CreateDepthStencil();
+
+	D3D11_RASTERIZER_DESC rasterizerDesc{};
+	rasterizerDesc.FillMode = D3D11_FILL_SOLID;
+	rasterizerDesc.CullMode = D3D11_CULL_NONE;
+	rasterizerDesc.FrontCounterClockwise = FALSE;
+	rasterizerDesc.DepthClipEnable = TRUE;
+	CheckHR(
+		m_device->CreateRasterizerState(&rasterizerDesc, m_rasterizerState.GetAddressOf()),
+		"ID3D11Device::CreateRasterizerState");
+
+	D3D11_DEPTH_STENCIL_DESC depthStencilDesc{};
+	depthStencilDesc.DepthEnable = TRUE;
+	depthStencilDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
+	depthStencilDesc.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+	CheckHR(
+		m_device->CreateDepthStencilState(&depthStencilDesc, m_depthStencilState.GetAddressOf()),
+		"ID3D11Device::CreateDepthStencilState");
 }
 
 void DX11Context::Resize(std::uint32_t width, std::uint32_t height)
@@ -66,16 +84,19 @@ void DX11Context::Resize(std::uint32_t width, std::uint32_t height)
 
 	m_deviceContext->OMSetRenderTargets(0, nullptr, nullptr);
 	m_renderTargetView.Reset();
+	m_depthStencilView.Reset();
+	m_depthStencilBuffer.Reset();
 	CheckHR(m_swapChain->ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, 0), "IDXGISwapChain::ResizeBuffers");
 
 	m_width = width;
 	m_height = height;
 	CreateRenderTarget();
+	CreateDepthStencil();
 }
 
 void DX11Context::BeginFrame(float r, float g, float b, float a)
 {
-	if (!m_renderTargetView || !m_deviceContext)
+	if (!m_renderTargetView || !m_depthStencilView || !m_deviceContext)
 	{
 		throw std::logic_error("Direct3D context must be initialized before rendering.");
 	}
@@ -91,8 +112,15 @@ void DX11Context::BeginFrame(float r, float g, float b, float a)
 	};
 
 	m_deviceContext->RSSetViewports(1, &viewport);
-	m_deviceContext->OMSetRenderTargets(1, m_renderTargetView.GetAddressOf(), nullptr);
+	m_deviceContext->RSSetState(m_rasterizerState.Get());
+	m_deviceContext->OMSetDepthStencilState(m_depthStencilState.Get(), 0);
+	m_deviceContext->OMSetRenderTargets(1, m_renderTargetView.GetAddressOf(), m_depthStencilView.Get());
 	m_deviceContext->ClearRenderTargetView(m_renderTargetView.Get(), clearColor);
+	m_deviceContext->ClearDepthStencilView(
+		m_depthStencilView.Get(),
+		D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL,
+		1.0f,
+		0);
 }
 
 void DX11Context::EndFrame(bool vsync)
@@ -103,6 +131,16 @@ void DX11Context::EndFrame(bool vsync)
 	}
 
 	CheckHR(m_swapChain->Present(vsync ? 1U : 0U, 0), "IDXGISwapChain::Present");
+}
+
+ID3D11Device* DX11Context::GetDevice() const noexcept
+{
+	return m_device.Get();
+}
+
+ID3D11DeviceContext* DX11Context::GetDeviceContext() const noexcept
+{
+	return m_deviceContext.Get();
 }
 
 void DX11Context::CheckHR(HRESULT result, const char* operation)
@@ -121,4 +159,23 @@ void DX11Context::CreateRenderTarget()
 	Microsoft::WRL::ComPtr<ID3D11Texture2D> backBuffer;
 	CheckHR(m_swapChain->GetBuffer(0, IID_PPV_ARGS(backBuffer.GetAddressOf())), "IDXGISwapChain::GetBuffer");
 	CheckHR(m_device->CreateRenderTargetView(backBuffer.Get(), nullptr, m_renderTargetView.GetAddressOf()), "ID3D11Device::CreateRenderTargetView");
+}
+
+void DX11Context::CreateDepthStencil()
+{
+	D3D11_TEXTURE2D_DESC depthBufferDesc{};
+	depthBufferDesc.Width = m_width;
+	depthBufferDesc.Height = m_height;
+	depthBufferDesc.MipLevels = 1;
+	depthBufferDesc.ArraySize = 1;
+	depthBufferDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+	depthBufferDesc.SampleDesc.Count = 1;
+	depthBufferDesc.Usage = D3D11_USAGE_DEFAULT;
+	depthBufferDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+	CheckHR(
+		m_device->CreateTexture2D(&depthBufferDesc, nullptr, m_depthStencilBuffer.GetAddressOf()),
+		"ID3D11Device::CreateTexture2D for depth-stencil buffer");
+	CheckHR(
+		m_device->CreateDepthStencilView(m_depthStencilBuffer.Get(), nullptr, m_depthStencilView.GetAddressOf()),
+		"ID3D11Device::CreateDepthStencilView");
 }
