@@ -210,6 +210,16 @@ void PhysicsWorld::Shutdown() noexcept
 	JPH::Factory::sInstance = nullptr;
 }
 
+JPH::PhysicsSystem* PhysicsWorld::GetPhysicsSystem() noexcept
+{
+	return m_initialized && m_impl ? &m_impl->physicsSystem : nullptr;
+}
+
+JPH::TempAllocator* PhysicsWorld::GetTempAllocator() noexcept
+{
+	return m_initialized && m_impl ? &m_impl->tempAllocator : nullptr;
+}
+
 void PhysicsWorld::Step(float deltaTime)
 {
 	if (!m_initialized)

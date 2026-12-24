@@ -5,6 +5,12 @@
 #include <cstdint>
 #include <memory>
 
+namespace JPH
+{
+	class PhysicsSystem;
+	class TempAllocator;
+}
+
 class PhysicsWorld final
 {
 public:
@@ -16,6 +22,8 @@ public:
 
 	void Step(float deltaTime);
 	void Shutdown() noexcept;
+	JPH::PhysicsSystem* GetPhysicsSystem() noexcept;
+	JPH::TempAllocator* GetTempAllocator() noexcept;
 
 	uint32_t CreateStaticBox(
 		DirectX::XMFLOAT3 position,

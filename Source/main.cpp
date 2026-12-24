@@ -81,6 +81,11 @@ int main()
 		Logger::Initialize();
 		LoggerShutdownGuard loggerShutdownGuard;
 		LOG_INFO("Engine initialized.");
+		LOG_INFO("Startup color test: Info");
+		LOG_SUCCESS("Startup color test: Success");
+		LOG_WARN("Startup color test: Warn");
+		LOG_ERROR("Startup color test: Error");
+		LOG_DEBUG("Startup color test: Debug");
 
 		Window window(1280, 720, L"lifeless");
 		DX11Context graphics;
@@ -259,14 +264,10 @@ int main()
 		Scene scene(device);
 		PhysicsWorld physicsWorld;
 		physicsWorld.CreateStaticBox({ 0.0f, -0.5f, 0.0f }, { 50.0f, 0.5f, 50.0f });
-		if (!physicsWorld.CreateCharacter({ 0.0f, 1.0f, -6.0f }))
-		{
-			throw std::runtime_error("Failed to create the FPS player character.");
-		}
+		PlayerController playerController(physicsWorld);
 		LOG_INFO("Physics world ready.");
-		PlayerController playerController;
 		DebugUI::PhysicsSettings physicsSettings;
-		DebugUI::PlayerSettings playerSettings;
+		ControlMode controlMode = ControlMode::FreeFly;
 		const std::filesystem::path modelPath = "Assets/test_model.glb";
 		std::shared_ptr<Model> sharedModel;
 		std::string modelStatus;
@@ -409,12 +410,14 @@ int main()
 				continue;
 			}
 
+			const ControlMode previousControlMode = controlMode;
 			DebugUI::BeginFrame(
 				camera,
 				scene,
 				physicsWorld,
 				physicsSettings,
-				playerSettings,
+				playerController,
+				controlMode,
 				time.GetFPS(),
 				time.GetDeltaTime() * 1000.0f,
 				sceneSettings,
@@ -425,23 +428,28 @@ int main()
 				baseColorTextureCount,
 				normalTextureCount,
 				metallicRoughnessTextureCount);
+			if (controlMode != previousControlMode)
+			{
+				if (controlMode == ControlMode::FPS)
+				{
+					const DirectX::XMFLOAT3& cameraPosition = camera.GetPosition();
+					const float playerHeight = std::max(cameraPosition.y - playerController.GetSettings().eyeHeight, 0.1f);
+					playerController.SetPosition({ cameraPosition.x, playerHeight, cameraPosition.z });
+					playerController.SyncCamera(camera);
+					LOG_INFO("Switched control mode to FPS");
+				}
+				else
+				{
+					LOG_INFO("Switched control mode to Free Fly");
+				}
+			}
 			const bool allowMouseLook = input.IsKeyDown(VK_RBUTTON) && !ImGui::GetIO().WantCaptureMouse;
 			if (cursorLocked != allowMouseLook)
 			{
 				cursorLocked = allowMouseLook;
 				input.SetCursorLocked(cursorLocked, window.GetHWND());
 			}
-			camera.Update(time.GetDeltaTime(), input, allowMouseLook, !playerSettings.fpsPlayerMode);
-			if (playerSettings.fpsPlayerMode)
-			{
-				playerController.Update(
-					time.GetDeltaTime(),
-					input,
-					camera,
-					physicsWorld,
-					playerSettings.walkSpeed,
-					playerSettings.jumpVelocity);
-			}
+			camera.Update(time.GetDeltaTime(), input, allowMouseLook, controlMode == ControlMode::FreeFly);
 
 			if (width != renderWidth || height != renderHeight)
 			{
@@ -451,12 +459,21 @@ int main()
 				renderHeight = height;
 			}
 
-			if (physicsSettings.simulatePhysics || playerSettings.fpsPlayerMode)
+			if (physicsSettings.simulatePhysics || controlMode == ControlMode::FPS)
 			{
 				physicsWorld.Step(time.GetDeltaTime());
-				if (playerSettings.fpsPlayerMode)
+				if (controlMode == ControlMode::FPS)
 				{
-					playerController.SyncCamera(physicsWorld, camera);
+					const bool sprint = input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_SHIFT);
+					playerController.Update(
+						time.GetDeltaTime(),
+						camera,
+						input.IsKeyDown('W'),
+						input.IsKeyDown('S'),
+						input.IsKeyDown('A'),
+						input.IsKeyDown('D'),
+						sprint,
+						input.IsKeyPressed(VK_SPACE));
 				}
 				for (Entity& entity : scene.GetEntities())
 				{

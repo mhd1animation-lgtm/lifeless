@@ -2,6 +2,7 @@
 
 #include "../Core/Logger.h"
 #include "../Core/Window.h"
+#include "../Player/PlayerController.h"
 #include "../Renderer/Camera.h"
 #include "../Renderer/DX11Context.h"
 #include "../Scene/Scene.h"
@@ -23,8 +24,10 @@ namespace
 	bool g_dx11Initialized = false;
 	std::size_t g_selectedEntityIndex = 0;
 	bool g_showInfoLogs = true;
+	bool g_showSuccessLogs = true;
 	bool g_showWarnLogs = true;
 	bool g_showErrorLogs = true;
+	bool g_showDebugLogs = true;
 	bool g_autoScrollLogs = true;
 
 	void ApplyPetroleumBlueStyle()
@@ -112,7 +115,8 @@ namespace DebugUI
 		Scene& scene,
 		PhysicsWorld& physicsWorld,
 		PhysicsSettings& physicsSettings,
-		PlayerSettings& playerSettings,
+		PlayerController& playerController,
+		ControlMode& controlMode,
 		float fps,
 		float frameTimeMilliseconds,
 		SceneSettings& sceneSettings,
@@ -153,9 +157,13 @@ namespace DebugUI
 		{
 			ImGui::Checkbox("Info", &g_showInfoLogs);
 			ImGui::SameLine();
+			ImGui::Checkbox("Success", &g_showSuccessLogs);
+			ImGui::SameLine();
 			ImGui::Checkbox("Warn", &g_showWarnLogs);
 			ImGui::SameLine();
 			ImGui::Checkbox("Error", &g_showErrorLogs);
+			ImGui::SameLine();
+			ImGui::Checkbox("Debug", &g_showDebugLogs);
 			if (ImGui::Button("Clear"))
 			{
 				Logger::Clear();
@@ -178,15 +186,23 @@ namespace DebugUI
 						{
 							continue;
 						}
-						color = ImVec4(0.88f, 0.91f, 0.94f, 1.0f);
+						color = ImVec4(0.85f, 0.88f, 0.92f, 1.0f);
 						levelName = "INFO";
+						break;
+					case LogLevel::Success:
+						if (!g_showSuccessLogs)
+						{
+							continue;
+						}
+						color = ImVec4(0.28f, 0.86f, 0.45f, 1.0f);
+						levelName = "SUCCESS";
 						break;
 					case LogLevel::Warn:
 						if (!g_showWarnLogs)
 						{
 							continue;
 						}
-						color = ImVec4(1.0f, 0.76f, 0.25f, 1.0f);
+						color = ImVec4(0.98f, 0.80f, 0.20f, 1.0f);
 						levelName = "WARN";
 						break;
 					case LogLevel::Error:
@@ -194,15 +210,25 @@ namespace DebugUI
 						{
 							continue;
 						}
-						color = ImVec4(1.0f, 0.35f, 0.32f, 1.0f);
+						color = ImVec4(0.98f, 0.30f, 0.30f, 1.0f);
 						levelName = "ERROR";
+						break;
+					case LogLevel::Debug:
+						if (!g_showDebugLogs)
+						{
+							continue;
+						}
+						color = ImVec4(0.25f, 0.82f, 0.90f, 1.0f);
+						levelName = "DEBUG";
 						break;
 					default:
 						continue;
 					}
 
 					hasVisibleEntries = true;
-					ImGui::TextColored(color, "[%s] [%s] %s", entry.timestamp.c_str(), levelName, entry.message.c_str());
+					ImGui::PushStyleColor(ImGuiCol_Text, color);
+					ImGui::Text("[%s] [%s] %s", entry.timestamp.c_str(), levelName, entry.message.c_str());
+					ImGui::PopStyleColor();
 				}
 				if (!hasVisibleEntries)
 				{
@@ -325,14 +351,33 @@ namespace DebugUI
 			}
 		}
 		ImGui::Separator();
-		if (ImGui::CollapsingHeader("Player", ImGuiTreeNodeFlags_DefaultOpen))
+		if (ImGui::CollapsingHeader("Player Controller", ImGuiTreeNodeFlags_DefaultOpen))
 		{
-			ImGui::Checkbox("FPS Player Mode", &playerSettings.fpsPlayerMode);
-			ImGui::DragFloat("Walk Speed", &playerSettings.walkSpeed, 0.1f, 0.0f, 20.0f, "%.1f m/s");
-			ImGui::DragFloat("Jump Velocity", &playerSettings.jumpVelocity, 0.1f, 0.0f, 20.0f, "%.1f m/s");
-			const DirectX::XMFLOAT3 playerPosition = physicsWorld.GetCharacterPosition();
-			ImGui::Text("Grounded: %s", physicsWorld.IsCharacterGrounded() ? "Yes" : "No");
-			ImGui::Text("Player Pos: %.2f, %.2f, %.2f", playerPosition.x, playerPosition.y, playerPosition.z);
+			if (ImGui::RadioButton("Free Fly", controlMode == ControlMode::FreeFly))
+			{
+				controlMode = ControlMode::FreeFly;
+			}
+			ImGui::SameLine();
+			if (ImGui::RadioButton("FPS Mode", controlMode == ControlMode::FPS))
+			{
+				controlMode = ControlMode::FPS;
+			}
+
+			PlayerController::Settings& settings = playerController.GetSettings();
+			ImGui::DragFloat("Walk Speed", &settings.walkSpeed, 0.1f, 0.0f, 20.0f, "%.1f m/s");
+			ImGui::DragFloat("Sprint Speed", &settings.sprintSpeed, 0.1f, 0.0f, 30.0f, "%.1f m/s");
+			ImGui::DragFloat("Jump Velocity", &settings.jumpVelocity, 0.1f, 0.0f, 20.0f, "%.1f m/s");
+			ImGui::DragFloat("Gravity", &settings.gravity, 0.1f, -50.0f, 0.0f, "%.1f m/s^2");
+			ImGui::DragFloat("Eye Height", &settings.eyeHeight, 0.01f, 0.5f, 2.5f, "%.2f m");
+			if (ImGui::Button("Reset Position"))
+			{
+				playerController.SetPosition({ 0.0f, 1.0f, 5.0f });
+			}
+
+			const DirectX::XMFLOAT3 playerPosition = playerController.GetPosition();
+			ImGui::Text("Grounded: %s", playerController.IsGrounded() ? "Yes" : "No");
+			ImGui::Text("Position (X, Y, Z): %.2f, %.2f, %.2f", playerPosition.x, playerPosition.y, playerPosition.z);
+			ImGui::Text("Ground State: %s", JPH::CharacterBase::sToString(playerController.GetGroundState()));
 		}
 		ImGui::Separator();
 		ImGui::TextUnformatted("PBR Lighting");

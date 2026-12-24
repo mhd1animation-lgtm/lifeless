@@ -1,72 +1,216 @@
 #include "PlayerController.h"
 
-#include "../Core/Input.h"
+#include "../Core/Logger.h"
 #include "../Physics/PhysicsWorld.h"
 #include "../Renderer/Camera.h"
 
+#include <Jolt/Physics/Character/CharacterVirtual.h>
+#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
+#include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
+#include <Jolt/Physics/PhysicsSystem.h>
+
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
-namespace
+struct PlayerController::Impl final
 {
-bool IsShiftDown(const Input& input) noexcept
+	JPH::CharacterVirtual* character = nullptr;
+	PhysicsWorld& physicsWorld;
+
+	explicit Impl(PhysicsWorld& world) : physicsWorld(world) { }
+
+	~Impl()
+	{
+		delete character;
+	}
+};
+
+PlayerController::PlayerController(PhysicsWorld& physicsWorld)
+	: m_impl(std::make_unique<Impl>(physicsWorld))
 {
-	return input.IsKeyDown(VK_SHIFT)
-		|| input.IsKeyDown(VK_LSHIFT)
-		|| input.IsKeyDown(VK_RSHIFT);
+	if (m_settings.capsuleHeight <= 2.0f * m_settings.capsuleRadius)
+	{
+		throw std::invalid_argument("Player capsule height must exceed its diameter.");
+	}
+
+	JPH::CapsuleShapeSettings capsuleSettings(
+		0.5f * m_settings.capsuleHeight - m_settings.capsuleRadius,
+		m_settings.capsuleRadius);
+	const JPH::ShapeSettings::ShapeResult capsuleResult = capsuleSettings.Create();
+	if (capsuleResult.HasError())
+	{
+		LOG_ERROR("Failed to create player capsule: {}", capsuleResult.GetError().c_str());
+		throw std::runtime_error("Failed to create the player capsule shape.");
+	}
+
+	JPH::CharacterVirtualSettings characterSettings;
+	const JPH::ShapeSettings::ShapeResult standingShapeResult = JPH::RotatedTranslatedShapeSettings(
+		JPH::Vec3(0.0f, 0.5f * m_settings.capsuleHeight, 0.0f),
+		JPH::Quat::sIdentity(),
+		capsuleResult.Get()).Create();
+	if (standingShapeResult.HasError())
+	{
+		LOG_ERROR("Failed to create player standing shape: {}", standingShapeResult.GetError().c_str());
+		throw std::runtime_error("Failed to create the player standing shape.");
+	}
+	characterSettings.mShape = standingShapeResult.Get();
+	characterSettings.mMaxSlopeAngle = JPH::DegreesToRadians(m_settings.maxSlopeAngle);
+	characterSettings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -m_settings.capsuleHeight);
+
+	JPH::PhysicsSystem* system = physicsWorld.GetPhysicsSystem();
+	if (system == nullptr)
+	{
+		LOG_ERROR("Failed to create player character: physics system is unavailable.");
+		throw std::runtime_error("Cannot create the player character without a physics system.");
+	}
+
+	try
+	{
+		m_impl->character = new JPH::CharacterVirtual(
+			&characterSettings,
+			JPH::RVec3(0.0, 1.0, 5.0),
+			JPH::Quat::sIdentity(),
+			system);
+	}
+	catch (const std::exception& exception)
+	{
+		LOG_ERROR("Failed to create the player CharacterVirtual instance: {}", exception.what());
+		throw;
+	}
+
+	LOG_INFO("Player CharacterVirtual initialized (height: {:.2f} m, radius: {:.2f} m).",
+		m_settings.capsuleHeight,
+		m_settings.capsuleRadius);
 }
-}
+
+PlayerController::~PlayerController() = default;
 
 void PlayerController::Update(
 	float deltaTime,
-	const Input& input,
-	const Camera& camera,
-	PhysicsWorld& physicsWorld,
-	float walkSpeed,
-	float jumpVelocity) const
+	Camera& camera,
+	bool forward,
+	bool backward,
+	bool left,
+	bool right,
+	bool sprint,
+	bool jump)
 {
-	const float yaw = camera.GetYawRadians();
-	const DirectX::XMFLOAT3 forward{ std::sin(yaw), 0.0f, std::cos(yaw) };
-	const DirectX::XMFLOAT3 right{ std::cos(yaw), 0.0f, -std::sin(yaw) };
-	DirectX::XMFLOAT3 moveInput{};
-
-	if (input.IsKeyDown('W'))
+	if (m_impl->character == nullptr || deltaTime <= 0.0f)
 	{
-		moveInput.x += forward.x;
-		moveInput.z += forward.z;
-	}
-	if (input.IsKeyDown('S'))
-	{
-		moveInput.x -= forward.x;
-		moveInput.z -= forward.z;
-	}
-	if (input.IsKeyDown('D'))
-	{
-		moveInput.x += right.x;
-		moveInput.z += right.z;
-	}
-	if (input.IsKeyDown('A'))
-	{
-		moveInput.x -= right.x;
-		moveInput.z -= right.z;
+		return;
 	}
 
-	const float moveLength = std::sqrt(moveInput.x * moveInput.x + moveInput.z * moveInput.z);
-	if (moveLength > 0.0f)
+	const DirectX::XMVECTOR cameraForward = camera.GetForwardVector();
+	const DirectX::XMVECTOR cameraRight = camera.GetRightVector();
+	DirectX::XMFLOAT3 forwardVector{};
+	DirectX::XMFLOAT3 rightVector{};
+	DirectX::XMStoreFloat3(&forwardVector, cameraForward);
+	DirectX::XMStoreFloat3(&rightVector, cameraRight);
+	DirectX::XMFLOAT3 movement{};
+	if (forward) { movement.x += forwardVector.x; movement.z += forwardVector.z; }
+	if (backward) { movement.x -= forwardVector.x; movement.z -= forwardVector.z; }
+	if (right) { movement.x += rightVector.x; movement.z += rightVector.z; }
+	if (left) { movement.x -= rightVector.x; movement.z -= rightVector.z; }
+
+	const float movementLength = std::sqrt(movement.x * movement.x + movement.z * movement.z);
+	const float speed = std::max(sprint ? m_settings.sprintSpeed : m_settings.walkSpeed, 0.0f);
+	if (movementLength > 0.0f)
 	{
-		const float speed = std::max(walkSpeed, 0.0f) * (IsShiftDown(input) ? 2.0f : 1.0f);
-		const float moveScale = speed / moveLength;
-		moveInput.x *= moveScale;
-		moveInput.z *= moveScale;
+		movement.x *= speed / movementLength;
+		movement.z *= speed / movementLength;
 	}
 
-	physicsWorld.SetCharacterJumpVelocity(jumpVelocity);
-	physicsWorld.UpdateCharacter(deltaTime, moveInput, input.IsKeyPressed(VK_SPACE));
+	JPH::CharacterVirtual& character = *m_impl->character;
+	const bool grounded = character.GetGroundState() == JPH::CharacterBase::EGroundState::OnGround;
+	if (grounded && m_verticalVelocity <= 0.0f)
+	{
+		m_verticalVelocity = 0.0f;
+		if (jump)
+		{
+			m_verticalVelocity = std::max(m_settings.jumpVelocity, 0.0f);
+			LOG_INFO("Player jumped.");
+		}
+	}
+	else
+	{
+		m_verticalVelocity += m_settings.gravity * deltaTime;
+	}
+
+	character.SetMaxSlopeAngle(JPH::DegreesToRadians(std::clamp(m_settings.maxSlopeAngle, 0.0f, 89.0f)));
+	character.SetLinearVelocity(JPH::Vec3(movement.x, m_verticalVelocity, movement.z));
+	JPH::CharacterVirtual::ExtendedUpdateSettings updateSettings;
+	updateSettings.mWalkStairsStepUp = JPH::Vec3(0.0f, std::max(m_settings.stepUpHeight, 0.0f), 0.0f);
+	JPH::PhysicsSystem* system = m_impl->physicsWorld.GetPhysicsSystem();
+	JPH::TempAllocator* allocator = m_impl->physicsWorld.GetTempAllocator();
+	if (system == nullptr || allocator == nullptr)
+	{
+		LOG_ERROR("Player update skipped because the physics system or allocator is unavailable.");
+		return;
+	}
+
+	character.ExtendedUpdate(
+		deltaTime,
+		JPH::Vec3(0.0f, m_settings.gravity, 0.0f),
+		updateSettings,
+		system->GetDefaultBroadPhaseLayerFilter(JPH::ObjectLayer(1)),
+		system->GetDefaultLayerFilter(JPH::ObjectLayer(1)),
+		JPH::BodyFilter{},
+		JPH::ShapeFilter{},
+		*allocator);
+
+	const bool nowGrounded = character.GetGroundState() == JPH::CharacterBase::EGroundState::OnGround;
+	if (!m_groundStateInitialized || nowGrounded != m_previousGrounded)
+	{
+		LOG_INFO("Player grounded state: {}.", nowGrounded ? "Grounded" : "Airborne");
+		m_previousGrounded = nowGrounded;
+		m_groundStateInitialized = true;
+	}
+	SyncCamera(camera);
 }
 
-void PlayerController::SyncCamera(const PhysicsWorld& physicsWorld, Camera& camera) const
+void PlayerController::SyncCamera(Camera& camera) const
 {
-	DirectX::XMFLOAT3 eyePosition = physicsWorld.GetCharacterPosition();
-	eyePosition.y += EyeHeight;
+	DirectX::XMFLOAT3 eyePosition = GetPosition();
+	eyePosition.y += m_settings.eyeHeight;
 	camera.SetPosition(eyePosition);
+}
+
+void PlayerController::SetPosition(const DirectX::XMFLOAT3& position)
+{
+	m_impl->character->SetPosition(JPH::RVec3(position.x, position.y, position.z));
+	m_impl->character->SetLinearVelocity(JPH::Vec3::sZero());
+	m_verticalVelocity = 0.0f;
+	m_impl->character->RefreshContacts(
+		m_impl->physicsWorld.GetPhysicsSystem()->GetDefaultBroadPhaseLayerFilter(JPH::ObjectLayer(1)),
+		m_impl->physicsWorld.GetPhysicsSystem()->GetDefaultLayerFilter(JPH::ObjectLayer(1)),
+		JPH::BodyFilter{},
+		JPH::ShapeFilter{},
+		*m_impl->physicsWorld.GetTempAllocator());
+}
+
+DirectX::XMFLOAT3 PlayerController::GetPosition() const
+{
+	const JPH::RVec3 position = m_impl->character->GetPosition();
+	return { static_cast<float>(position.GetX()), static_cast<float>(position.GetY()), static_cast<float>(position.GetZ()) };
+}
+
+bool PlayerController::IsGrounded() const noexcept
+{
+	return GetGroundState() == JPH::CharacterBase::EGroundState::OnGround;
+}
+
+JPH::CharacterBase::EGroundState PlayerController::GetGroundState() const noexcept
+{
+	return m_impl->character->GetGroundState();
+}
+
+PlayerController::Settings& PlayerController::GetSettings() noexcept
+{
+	return m_settings;
+}
+
+const PlayerController::Settings& PlayerController::GetSettings() const noexcept
+{
+	return m_settings;
 }

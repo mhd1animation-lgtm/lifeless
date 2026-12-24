@@ -13,8 +13,10 @@
 class Camera;
 class DX11Context;
 class PhysicsWorld;
+class PlayerController;
 class Scene;
 class Window;
+enum class ControlMode;
 
 namespace DebugUI
 {
@@ -38,13 +40,6 @@ namespace DebugUI
 		bool simulatePhysics = true;
 	};
 
-	struct PlayerSettings final
-	{
-		bool fpsPlayerMode = false;
-		float walkSpeed = 5.0f;
-		float jumpVelocity = 6.0f;
-	};
-
 	void Init(const Window& window, const DX11Context& graphics);
 	void Shutdown() noexcept;
 	void BeginFrame(
@@ -52,7 +47,8 @@ namespace DebugUI
 		Scene& scene,
 		PhysicsWorld& physicsWorld,
 		PhysicsSettings& physicsSettings,
-		PlayerSettings& playerSettings,
+		PlayerController& playerController,
+		ControlMode& controlMode,
 		float fps,
 		float frameTimeMilliseconds,
 		SceneSettings& sceneSettings,

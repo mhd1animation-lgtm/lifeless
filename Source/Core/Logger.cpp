@@ -31,10 +31,14 @@ namespace
 		{
 		case LogLevel::Info:
 			return "INFO";
+		case LogLevel::Success:
+			return "SUCCESS";
 		case LogLevel::Warn:
 			return "WARN";
 		case LogLevel::Error:
 			return "ERROR";
+		case LogLevel::Debug:
+			return "DEBUG";
 		default:
 			return "UNKNOWN";
 		}
