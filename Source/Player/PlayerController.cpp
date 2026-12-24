@@ -1,5 +1,6 @@
 #include "PlayerController.h"
 
+#include "../Audio/AudioEngine.h"
 #include "../Core/Logger.h"
 #include "../Physics/PhysicsWorld.h"
 #include "../Renderer/Camera.h"
@@ -11,14 +12,17 @@
 
 #include <algorithm>
 #include <cmath>
+#include <random>
 #include <stdexcept>
 
 struct PlayerController::Impl final
 {
 	JPH::CharacterVirtual* character = nullptr;
 	PhysicsWorld& physicsWorld;
+	AudioEngine& audioEngine;
+	std::mt19937 randomEngine{ std::random_device{}() };
 
-	explicit Impl(PhysicsWorld& world) : physicsWorld(world) { }
+	explicit Impl(PhysicsWorld& world, AudioEngine& audio) : physicsWorld(world), audioEngine(audio) { }
 
 	~Impl()
 	{
@@ -26,8 +30,8 @@ struct PlayerController::Impl final
 	}
 };
 
-PlayerController::PlayerController(PhysicsWorld& physicsWorld)
-	: m_impl(std::make_unique<Impl>(physicsWorld))
+PlayerController::PlayerController(PhysicsWorld& physicsWorld, AudioEngine& audioEngine)
+	: m_impl(std::make_unique<Impl>(physicsWorld, audioEngine))
 {
 	if (m_settings.capsuleHeight <= 2.0f * m_settings.capsuleRadius)
 	{
@@ -142,6 +146,7 @@ void PlayerController::Update(
 		if (jump)
 		{
 			m_verticalVelocity = std::max(m_settings.jumpVelocity, 0.0f);
+			m_impl->audioEngine.PlayOneShot("Assets/Audio/jump.wav");
 			LOG_INFO("Player jumped.");
 		}
 	}
@@ -169,8 +174,28 @@ void PlayerController::Update(
 	if (!m_groundStateInitialized || nowGrounded != m_previousGrounded)
 	{
 		LOG_INFO("Player grounded state: {}.", nowGrounded ? "Grounded" : "Airborne");
+		if (m_groundStateInitialized && nowGrounded && !m_previousGrounded)
+		{
+			m_impl->audioEngine.PlayOneShot("Assets/Audio/land.wav", 0.8f);
+		}
 		m_previousGrounded = nowGrounded;
 		m_groundStateInitialized = true;
+	}
+
+	if (nowGrounded && movementLength > 0.0f)
+	{
+		const float footstepInterval = sprint ? 0.34f : 0.52f;
+		m_footstepTimer -= deltaTime;
+		if (m_footstepTimer <= 0.0f)
+		{
+			std::uniform_real_distribution<float> pitchDistribution(0.92f, 1.08f);
+			m_impl->audioEngine.PlayOneShot("Assets/Audio/footstep.wav", 0.65f, pitchDistribution(m_impl->randomEngine));
+			m_footstepTimer += footstepInterval;
+		}
+	}
+	else
+	{
+		m_footstepTimer = 0.0f;
 	}
 	SyncCamera(camera);
 }

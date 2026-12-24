@@ -7,6 +7,7 @@
 
 #include <memory>
 
+class AudioEngine;
 class Camera;
 class PhysicsWorld;
 
@@ -32,7 +33,7 @@ public:
 		float stepUpHeight = 0.4f;
 	};
 
-	explicit PlayerController(PhysicsWorld& physicsWorld);
+	explicit PlayerController(PhysicsWorld& physicsWorld, AudioEngine& audioEngine);
 	~PlayerController();
 
 	PlayerController(const PlayerController&) = delete;
@@ -52,6 +53,7 @@ private:
 	std::unique_ptr<Impl> m_impl;
 	Settings m_settings;
 	float m_verticalVelocity = 0.0f;
+	float m_footstepTimer = 0.0f;
 	bool m_previousGrounded = false;
 	bool m_groundStateInitialized = false;
 };

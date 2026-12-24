@@ -56,7 +56,7 @@
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;JPH_OBJECT_STREAM;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)External\imgui;$(ProjectDir)External\imgui\backends;$(ProjectDir)External\cgltf;$(ProjectDir)External\stb;$(ProjectDir)External\JoltPhysics;$(ProjectDir)External;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)External\miniaudio;$(ProjectDir)External\imgui;$(ProjectDir)External\imgui\backends;$(ProjectDir)External\cgltf;$(ProjectDir)External\stb;$(ProjectDir)External\JoltPhysics;$(ProjectDir)External;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -76,7 +76,7 @@
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;JPH_OBJECT_STREAM;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)External\imgui;$(ProjectDir)External\imgui\backends;$(ProjectDir)External\cgltf;$(ProjectDir)External\stb;$(ProjectDir)External\JoltPhysics;$(ProjectDir)External;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)External\miniaudio;$(ProjectDir)External\imgui;$(ProjectDir)External\imgui\backends;$(ProjectDir)External\cgltf;$(ProjectDir)External\stb;$(ProjectDir)External\JoltPhysics;$(ProjectDir)External;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -89,6 +89,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <None Include="ARCHITECTURE.md" />
+    <None Include="Assets\Audio\.gitkeep" />
     <None Include="Shaders\BasicColor.hlsl">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
@@ -96,6 +97,7 @@
   <ItemGroup>
     <ClInclude Include="Source\Assets\ModelLoader.h" />
     <ClInclude Include="Source\Assets\TextureLoader.h" />
+    <ClInclude Include="Source\Audio\AudioEngine.h" />
     <ClInclude Include="Source\Core\Input.h" />
     <ClInclude Include="Source\Core\Logger.h" />
     <ClInclude Include="Source\Core\Time.h" />
@@ -117,6 +119,7 @@
   <ItemGroup>
     <ClCompile Include="Source\Assets\ModelLoader.cpp" />
     <ClCompile Include="Source\Assets\TextureLoader.cpp" />
+    <ClCompile Include="Source\Audio\AudioEngine.cpp" />
     <ClCompile Include="Source\Core\Input.cpp" />
     <ClCompile Include="Source\Core\Logger.cpp" />
     <ClCompile Include="Source\Core\Time.cpp" />

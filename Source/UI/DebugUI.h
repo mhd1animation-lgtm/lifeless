@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 
+class AudioEngine;
 class Camera;
 class DX11Context;
 class PhysicsWorld;
@@ -51,6 +52,7 @@ namespace DebugUI
 	void Init(const Window& window, const DX11Context& graphics);
 	void Shutdown() noexcept;
 	void BeginFrame(
+		AudioEngine& audioEngine,
 		Camera& camera,
 		Scene& scene,
 		PhysicsWorld& physicsWorld,

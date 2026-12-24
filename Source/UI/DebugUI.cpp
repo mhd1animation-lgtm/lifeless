@@ -1,5 +1,6 @@
 #include "DebugUI.h"
 
+#include "../Audio/AudioEngine.h"
 #include "../Core/Logger.h"
 #include "../Core/Window.h"
 #include "../Player/PlayerController.h"
@@ -206,6 +207,7 @@ namespace DebugUI
 	}
 
 	void BeginFrame(
+		AudioEngine& audioEngine,
 		Camera& camera,
 		Scene& scene,
 		PhysicsWorld& physicsWorld,
@@ -565,6 +567,25 @@ namespace DebugUI
 			}
 			ImGui::SliderFloat("Interact Distance", &interactionSettings.interactDistance, 1.0f, 50.0f, "%.1f m");
 			ImGui::SliderFloat("Impulse Strength", &interactionSettings.impulseStrength, 0.0f, 25.0f, "%.1f");
+		}
+
+		if (ImGui::CollapsingHeader("Audio", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			float masterVolume = audioEngine.GetMasterVolume();
+			if (ImGui::SliderFloat("Master Volume", &masterVolume, 0.0f, 1.0f, "%.2f"))
+			{
+				audioEngine.SetMasterVolume(masterVolume);
+			}
+			bool muted = audioEngine.IsMuted();
+			if (ImGui::Checkbox("Mute", &muted))
+			{
+				audioEngine.SetMuted(muted);
+			}
+			if (ImGui::Button("Test Sound"))
+			{
+				audioEngine.PlayOneShot("Assets/Audio/test.wav");
+			}
+			ImGui::TextDisabled("Device: %s", audioEngine.IsInitialized() ? "Ready" : "Unavailable");
 		}
 
 		if (ImGui::CollapsingHeader("Lighting & PBR", ImGuiTreeNodeFlags_DefaultOpen))

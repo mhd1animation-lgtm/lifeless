@@ -1,5 +1,6 @@
 #include "Core/Input.h"
 #include "Core/Logger.h"
+#include "Audio/AudioEngine.h"
 #include "Core/Time.h"
 #include "Core/Window.h"
 #include "Assets/ModelLoader.h"
@@ -74,6 +75,15 @@ namespace
 		}
 	};
 
+	struct AudioEngineShutdownGuard final
+	{
+		AudioEngine& audioEngine;
+		~AudioEngineShutdownGuard()
+		{
+			audioEngine.Shutdown();
+		}
+	};
+
 	bool IsInsideUnobstructedViewport(const ImVec2& point, const ImGuiViewport& viewport)
 	{
 		const float toolbarHeight = 38.0f;
@@ -99,6 +109,10 @@ int main()
 		LOG_WARN("Startup color test: Warn");
 		LOG_ERROR("Startup color test: Error");
 		LOG_DEBUG("Startup color test: Debug");
+
+		AudioEngine audioEngine;
+		audioEngine.Initialize();
+		AudioEngineShutdownGuard audioEngineShutdownGuard{ audioEngine };
 
 		Window window(1280, 720, L"lifeless");
 		DX11Context graphics;
@@ -290,7 +304,7 @@ int main()
 		Scene scene(device);
 		PhysicsWorld physicsWorld;
 		physicsWorld.CreateStaticBox({ 0.0f, -0.5f, 0.0f }, { 50.0f, 0.5f, 50.0f });
-		PlayerController playerController(physicsWorld);
+		PlayerController playerController(physicsWorld, audioEngine);
 		LOG_INFO("Physics world ready.");
 		DebugUI::PhysicsSettings physicsSettings;
 		DebugUI::InteractionSettings interactionSettings;
@@ -443,6 +457,7 @@ int main()
 			}
 
 			DebugUI::BeginFrame(
+				audioEngine,
 				camera,
 				scene,
 				physicsWorld,
@@ -582,6 +597,7 @@ int main()
 				DirectX::XMStoreFloat3(&impulse, DirectX::XMVectorScale(impulseDirection, interactionSettings.impulseStrength));
 				if (physicsWorld.AddImpulse(targetedEntity->physicsBodyId, impulse))
 				{
+					audioEngine.PlayOneShot("Assets/Audio/hit.wav", 0.8f);
 					LOG_DEBUG("Applied impulse to {}", targetedEntity->name);
 				}
 			}
