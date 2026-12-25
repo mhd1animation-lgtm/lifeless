@@ -323,13 +323,13 @@ int main()
 			catch (const std::exception& exception)
 			{
 				modelStatus = "Using fallback cube (model load failed)";
-				std::cerr << modelStatus << ": " << exception.what() << '\n';
+				LOG_ERROR("{}: {}", modelStatus, exception.what());
 			}
 		}
 		else if (modelFileError)
 		{
 			modelStatus = "Using fallback cube (asset check failed)";
-			std::cerr << modelStatus << ": " << modelFileError.message() << '\n';
+			LOG_ERROR("{}: {}", modelStatus, modelFileError.message());
 		}
 		else
 		{
@@ -552,19 +552,21 @@ int main()
 			if (physicsSettings.simulatePhysics || controlMode == ControlMode::FPS)
 			{
 				physicsWorld.Step(time.GetDeltaTime());
-				if (controlMode == ControlMode::FPS && cursorLocked && !consoleOpen
-					&& !imguiIO.WantCaptureMouse && !imguiIO.WantCaptureKeyboard)
+				if (controlMode == ControlMode::FPS)
 				{
-					const bool sprint = input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_SHIFT);
+					const bool acceptInput = cursorLocked && !consoleOpen
+						&& !imguiIO.WantCaptureMouse && !imguiIO.WantCaptureKeyboard;
+					const bool sprint = acceptInput
+						&& (input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_SHIFT));
 					playerController.Update(
 						time.GetDeltaTime(),
 						camera,
-						input.IsKeyDown('W'),
-						input.IsKeyDown('S'),
-						input.IsKeyDown('A'),
-						input.IsKeyDown('D'),
+						acceptInput && input.IsKeyDown('W'),
+						acceptInput && input.IsKeyDown('S'),
+						acceptInput && input.IsKeyDown('A'),
+						acceptInput && input.IsKeyDown('D'),
 						sprint,
-						input.IsKeyPressed(VK_SPACE));
+						acceptInput && input.IsKeyPressed(VK_SPACE));
 				}
 				for (Entity& entity : scene.GetEntities())
 				{
@@ -637,15 +639,6 @@ int main()
 				}
 			}
 
-			if (!sharedModel)
-			{
-				const float rotationDeltaDegrees = DirectX::XMConvertToDegrees(
-					time.GetDeltaTime() * sceneSettings.cubeRotationSpeed);
-				for (Entity& entity : scene.GetEntities())
-				{
-					entity.transform.rotation.y = std::fmod(entity.transform.rotation.y + rotationDeltaDegrees, 360.0f);
-				}
-			}
 			const DirectX::XMMATRIX viewProjection = camera.GetViewProjectionMatrix();
 			const DirectX::XMFLOAT3 lightDirectionValues{
 				sceneSettings.lightDirection[0],
