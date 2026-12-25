@@ -44,7 +44,7 @@ inline bool TryEntityTypeFromString(std::string_view value, EntityType& outType)
 struct Entity final
 {
 	std::string name;
-	std::string modelPath;
+	std::string modelPath = "primitive:cube";
 	Transform transform;
 	std::shared_ptr<Model> model;
 	EntityType type = EntityType::StaticProp;

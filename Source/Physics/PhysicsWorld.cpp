@@ -1,5 +1,8 @@
 #include "PhysicsWorld.h"
 
+#include "../Assets/ModelLoader.h"
+#include "../Scene/Entity.h"
+
 #include <Jolt/Jolt.h>
 JPH_SUPPRESS_WARNINGS
 
@@ -476,6 +479,73 @@ uint32_t PhysicsWorld::CreateDynamicBox(
 		m_impl->bodies.push_back(bodyId);
 	}
 	return bodyId.IsInvalid() ? 0xFFFFFFFFu : ToUint32(bodyId);
+}
+
+bool PhysicsWorld::RebuildEntityBody(Entity& entity, const Model* model)
+{
+	if (!m_initialized || !m_impl)
+	{
+		return false;
+	}
+
+	if (model != nullptr && entity.type != EntityType::TriggerBox)
+	{
+		const DirectX::XMFLOAT3& boundsMin = model->boundsMin;
+		const DirectX::XMFLOAT3& boundsMax = model->boundsMax;
+		const DirectX::XMFLOAT3& scale = entity.transform.scale;
+		if (!std::isfinite(boundsMin.x) || !std::isfinite(boundsMin.y) || !std::isfinite(boundsMin.z)
+			|| !std::isfinite(boundsMax.x) || !std::isfinite(boundsMax.y) || !std::isfinite(boundsMax.z)
+			|| !std::isfinite(scale.x) || !std::isfinite(scale.y) || !std::isfinite(scale.z)
+			|| boundsMax.x < boundsMin.x || boundsMax.y < boundsMin.y || boundsMax.z < boundsMin.z)
+		{
+			return false;
+		}
+
+		constexpr float MinimumHalfExtent = 0.05f;
+		entity.colliderHalfExtents = {
+			std::max((boundsMax.x - boundsMin.x) * std::abs(scale.x) * 0.5f, MinimumHalfExtent),
+			std::max((boundsMax.y - boundsMin.y) * std::abs(scale.y) * 0.5f, MinimumHalfExtent),
+			std::max((boundsMax.z - boundsMin.z) * std::abs(scale.z) * 0.5f, MinimumHalfExtent)};
+		entity.colliderOffset = {
+			(boundsMin.x + boundsMax.x) * scale.x * 0.5f,
+			(boundsMin.y + boundsMax.y) * scale.y * 0.5f,
+			(boundsMin.z + boundsMax.z) * scale.z * 0.5f};
+	}
+
+	if (entity.physicsBodyId != 0xFFFFFFFFu)
+	{
+		RemoveBody(entity.physicsBodyId);
+		entity.physicsBodyId = 0xFFFFFFFFu;
+	}
+	if (entity.type == EntityType::TriggerBox)
+	{
+		entity.hasPhysics = true;
+	}
+	else if (!entity.hasPhysics)
+	{
+		return true;
+	}
+
+	switch (entity.type)
+	{
+	case EntityType::StaticProp:
+		entity.physicsBodyId = CreateStaticBox(
+			entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, entity.transform.rotation);
+			break;
+	case EntityType::DynamicProp:
+	case EntityType::Enemy:
+		entity.physicsBodyId = CreateDynamicBox(
+			entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, 1.0f, entity.transform.rotation);
+		break;
+	case EntityType::TriggerBox:
+		entity.physicsBodyId = CreateTriggerBox(
+			entity.transform.position, entity.triggerSize, entity.transform.rotation,
+			entity.name, entity.triggerAction);
+		break;
+	default:
+		return false;
+	}
+	return entity.physicsBodyId != 0xFFFFFFFFu;
 }
 
 bool PhysicsWorld::CreateCharacter(DirectX::XMFLOAT3 startPos, float height, float radius)

@@ -10,6 +10,9 @@
 #include <string>
 #include <vector>
 
+struct Entity;
+struct Model;
+
 namespace JPH
 {
 	class PhysicsSystem;
@@ -75,6 +78,7 @@ public:
 	bool SetBodyHorizontalVelocity(uint32_t bodyId, float velocityX, float velocityZ);
 	bool AddImpulse(uint32_t bodyId, const DirectX::XMFLOAT3& impulse);
 	bool RemoveBody(uint32_t bodyId);
+	bool RebuildEntityBody(Entity& entity, const Model* model = nullptr);
 
 private:
 	struct Impl;

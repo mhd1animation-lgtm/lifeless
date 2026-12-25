@@ -1,5 +1,6 @@
 #include "DebugUI.h"
 
+#include "../Assets/ModelLoader.h"
 #include "../Audio/AudioEngine.h"
 #include "../Core/Console.h"
 #include "../Core/Logger.h"
@@ -45,6 +46,7 @@ namespace
 	char g_sceneName[128] = "Level1.json";
 	char g_sceneStatus[128] = "No scene operation yet.";
 	std::vector<std::string> g_sceneFiles;
+	std::vector<std::string> g_modelFiles;
 	int g_selectedSceneIndex = -1;
 	std::string g_activeSceneName;
 	char g_logSearch[256]{};
@@ -88,6 +90,45 @@ namespace
 		{
 			g_selectedSceneIndex = g_sceneFiles.empty() ? -1 : 0;
 		}
+	}
+
+	void RefreshModelList()
+	{
+		g_modelFiles.clear();
+		const std::filesystem::path modelsDirectory("Assets/Models");
+		std::error_code error;
+		std::filesystem::create_directories(modelsDirectory, error);
+		if (error)
+		{
+			LOG_ERROR("Failed to access Models folder '{}': {}", modelsDirectory.string(), error.message());
+			return;
+		}
+
+		std::filesystem::recursive_directory_iterator iterator(
+			modelsDirectory, std::filesystem::directory_options::skip_permission_denied, error);
+		const std::filesystem::recursive_directory_iterator end;
+		while (!error && iterator != end)
+		{
+			std::error_code statusError;
+			if (iterator->is_regular_file(statusError) && !statusError)
+			{
+				std::string extension = iterator->path().extension().string();
+				std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char character)
+				{
+					return static_cast<char>(std::tolower(character));
+				});
+				if (extension == ".glb")
+				{
+					g_modelFiles.push_back((modelsDirectory / iterator->path().lexically_relative(modelsDirectory)).generic_string());
+				}
+			}
+			iterator.increment(error);
+		}
+		if (error)
+		{
+			LOG_WARN("Failed while scanning Models folder '{}': {}", modelsDirectory.string(), error.message());
+		}
+		std::sort(g_modelFiles.begin(), g_modelFiles.end());
 	}
 
 	std::string ResolveScenePath(const char* sceneName)
@@ -511,6 +552,7 @@ namespace DebugUI
 		}
 		g_dx11Initialized = true;
 		RefreshSceneList();
+		RefreshModelList();
 	}
 
 	void Shutdown() noexcept
@@ -687,33 +729,7 @@ namespace DebugUI
 		std::vector<Entity>& entities = scene.GetEntities();
 		const auto recreateEntityPhysics = [&](Entity& entity)
 		{
-			if (entity.physicsBodyId != 0xFFFFFFFFu)
-			{
-				physicsWorld.RemoveBody(entity.physicsBodyId);
-				entity.physicsBodyId = 0xFFFFFFFFu;
-			}
-			if (!entity.hasPhysics)
-			{
-				return;
-			}
-			switch (entity.type)
-			{
-			case EntityType::StaticProp:
-				entity.physicsBodyId = physicsWorld.CreateStaticBox(
-					entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, entity.transform.rotation);
-				break;
-			case EntityType::DynamicProp:
-			case EntityType::Enemy:
-				entity.physicsBodyId = physicsWorld.CreateDynamicBox(
-					entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, 1.0f, entity.transform.rotation);
-				break;
-			case EntityType::TriggerBox:
-				entity.physicsBodyId = physicsWorld.CreateTriggerBox(
-					entity.transform.position, entity.triggerSize, entity.transform.rotation,
-					entity.name, entity.triggerAction);
-				break;
-			}
-			if (entity.physicsBodyId == 0xFFFFFFFFu)
+			if (!physicsWorld.RebuildEntityBody(entity, entity.model.get()))
 			{
 				LOG_ERROR("Failed to create physics body for entity '{}'.", entity.name);
 			}
@@ -721,8 +737,13 @@ namespace DebugUI
 		const auto addEntity = [&](EntityType type)
 		{
 			Entity entity;
+			entity.modelPath = "primitive:cube";
 			SetEntityType(entity, type);
 			entity.colliderOffset = {};
+			if (type != EntityType::TriggerBox)
+			{
+				entity.model = scene.LoadModel(entity.modelPath);
+			}
 			entity.name = std::string(EntityTypeToString(type)) + " " + std::to_string(entities.size() + 1);
 			DirectX::XMFLOAT3 forward{};
 			DirectX::XMStoreFloat3(&forward, camera.GetForwardVector());
@@ -814,9 +835,81 @@ namespace DebugUI
 			if (ImGui::Combo("Entity Type", &entityTypeIndex, entityTypeNames, IM_ARRAYSIZE(entityTypeNames)))
 			{
 				SetEntityType(selectedEntity, static_cast<EntityType>(entityTypeIndex));
+				if (selectedEntity.type != EntityType::TriggerBox && !selectedEntity.model
+					&& !selectedEntity.modelPath.empty())
+				{
+					try
+					{
+						selectedEntity.model = scene.LoadModel(selectedEntity.modelPath);
+					}
+					catch (const std::exception& exception)
+					{
+						LOG_ERROR("Failed to load model '{}' for entity '{}': {}", selectedEntity.modelPath, selectedEntity.name, exception.what());
+					}
+				}
 				recreateEntityPhysics(selectedEntity);
 			}
-			ImGui::Checkbox("Has Visual", &selectedEntity.hasVisual);
+			if (selectedEntity.type == EntityType::TriggerBox)
+			{
+				selectedEntity.hasVisual = false;
+				ImGui::TextDisabled("Has Visual: No (Trigger Box)");
+			}
+			else
+			{
+				ImGui::Checkbox("Has Visual", &selectedEntity.hasVisual);
+			}
+
+			if (selectedEntity.type != EntityType::TriggerBox
+				&& ImGui::CollapsingHeader("Mesh / Model", ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				if (ImGui::Button("Refresh Models", ImVec2(-FLT_MIN, 0.0f)))
+				{
+					RefreshModelList();
+				}
+				std::string requestedModelPath;
+				ImGui::PushItemWidth(-FLT_MIN);
+				if (ImGui::BeginCombo("Model##ModelPathCombo", selectedEntity.modelPath.c_str()))
+				{
+					const char* primitivePaths[]{ "primitive:cube", "primitive:plane" };
+					for (const char* path : primitivePaths)
+					{
+						if (ImGui::Selectable(path, selectedEntity.modelPath == path))
+						{
+							requestedModelPath = path;
+						}
+					}
+					for (const std::string& path : g_modelFiles)
+					{
+						if (ImGui::Selectable(path.c_str(), selectedEntity.modelPath == path))
+						{
+							requestedModelPath = path;
+						}
+					}
+					ImGui::EndCombo();
+				}
+				ImGui::PopItemWidth();
+				if (!requestedModelPath.empty() && requestedModelPath != selectedEntity.modelPath)
+				{
+					try
+					{
+						std::shared_ptr<Model> selectedModel = scene.LoadModel(requestedModelPath);
+						selectedEntity.modelPath = requestedModelPath;
+						selectedEntity.model = std::move(selectedModel);
+						if (!physicsWorld.RebuildEntityBody(selectedEntity, selectedEntity.model.get()))
+						{
+							LOG_ERROR("Failed to rebuild physics for entity '{}' after selecting model '{}'.", selectedEntity.name, requestedModelPath);
+						}
+						else
+						{
+							LOG_INFO("Entity '{}' model changed to '{}'.", selectedEntity.name, requestedModelPath);
+						}
+					}
+					catch (const std::exception& exception)
+					{
+						LOG_ERROR("Failed to select model '{}' for entity '{}': {}", requestedModelPath, selectedEntity.name, exception.what());
+					}
+				}
+			}
 
 			if (selectedEntity.type == EntityType::TriggerBox)
 			{
@@ -860,16 +953,24 @@ namespace DebugUI
 			{
 				const DirectX::XMFLOAT3 previousPosition = selectedEntity.transform.position;
 				const DirectX::XMFLOAT3 previousRotation = selectedEntity.transform.rotation;
+				const DirectX::XMFLOAT3 previousScale = selectedEntity.transform.scale;
 				DrawVectorControl("Position", selectedEntity.transform.position.x, selectedEntity.transform.position.y, selectedEntity.transform.position.z, 0.1f, "%.2f", 0.0f, 0.0f);
 				DrawVectorControl("Rotation (deg)", selectedEntity.transform.rotation.x, selectedEntity.transform.rotation.y, selectedEntity.transform.rotation.z, 0.5f, "%.1f", 0.0f, 0.0f);
 				DrawVectorControl("Scale", selectedEntity.transform.scale.x, selectedEntity.transform.scale.y, selectedEntity.transform.scale.z, 0.05f, "%.2f", 0.0f, 0.0f);
+				const bool scaleChanged = previousScale.x != selectedEntity.transform.scale.x
+					|| previousScale.y != selectedEntity.transform.scale.y
+					|| previousScale.z != selectedEntity.transform.scale.z;
 				const bool transformChanged = previousPosition.x != selectedEntity.transform.position.x
 					|| previousPosition.y != selectedEntity.transform.position.y
 					|| previousPosition.z != selectedEntity.transform.position.z
 					|| previousRotation.x != selectedEntity.transform.rotation.x
 					|| previousRotation.y != selectedEntity.transform.rotation.y
 					|| previousRotation.z != selectedEntity.transform.rotation.z;
-				if (selectedEntity.hasPhysics && transformChanged)
+				if (selectedEntity.hasPhysics && scaleChanged)
+				{
+					recreateEntityPhysics(selectedEntity);
+				}
+				else if (selectedEntity.hasPhysics && transformChanged)
 				{
 					if (selectedEntity.type == EntityType::TriggerBox)
 					{
@@ -879,8 +980,8 @@ namespace DebugUI
 					{
 						physicsWorld.SetBodyTransform(
 							selectedEntity.physicsBodyId,
-						selectedEntity.GetPhysicsBodyPosition(),
-						selectedEntity.transform.rotation);
+							selectedEntity.GetPhysicsBodyPosition(),
+							selectedEntity.transform.rotation);
 					}
 				}
 			}
@@ -896,9 +997,10 @@ namespace DebugUI
 				if (selectedEntity.hasPhysics
 					&& (previousColliderHalfExtents.x != selectedEntity.colliderHalfExtents.x
 						|| previousColliderHalfExtents.y != selectedEntity.colliderHalfExtents.y
-						|| previousColliderHalfExtents.z != selectedEntity.colliderHalfExtents.z))
+						|| previousColliderHalfExtents.z != selectedEntity.colliderHalfExtents.z)
+					&& !physicsWorld.RebuildEntityBody(selectedEntity))
 				{
-					recreateEntityPhysics(selectedEntity);
+					LOG_ERROR("Failed to rebuild physics body for entity '{}' after collider editing.", selectedEntity.name);
 				}
 				const DirectX::XMFLOAT3 previousColliderOffset = selectedEntity.colliderOffset;
 				DrawVectorControl("Collider Offset", selectedEntity.colliderOffset.x, selectedEntity.colliderOffset.y, selectedEntity.colliderOffset.z, 0.05f, "%.2f", 0.0f, 0.0f);

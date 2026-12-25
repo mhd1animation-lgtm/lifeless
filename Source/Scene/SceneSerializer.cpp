@@ -148,7 +148,7 @@ Entity DeserializeEntity(const Json& data, Scene& scene)
 {
 	Entity entity;
 	entity.name = ReadRequiredString(data, "name");
-	entity.modelPath = data.value("modelPath", std::string{});
+	entity.modelPath = data.value("modelPath", entity.modelPath);
 
 	const Json emptyObject = Json::object();
 	const auto legacyPhysics = data.find("physics");
@@ -182,7 +182,8 @@ Entity DeserializeEntity(const Json& data, Scene& scene)
 			LOG_WARN("Entity '{}' is missing type; inferred '{}'.", entity.name, EntityTypeToString(entity.type));
 		}
 	}
-	entity.hasVisual = data.value("hasVisual", entity.type != EntityType::TriggerBox);
+	entity.hasVisual = entity.type != EntityType::TriggerBox
+		&& data.value("hasVisual", entity.type != EntityType::TriggerBox);
 	entity.triggerAction = data.value("triggerAction", std::string("None"));
 	entity.triggerSize = ReadOptionalFloat3(data, "triggerSize", entity.triggerSize);
 	entity.health = ReadOptionalFloat(data, "health", entity.health);
@@ -265,7 +266,7 @@ Entity DeserializeEntity(const Json& data, Scene& scene)
 	{
 		entity.hasPhysics = true;
 	}
-	if (!entity.modelPath.empty())
+	if (entity.type != EntityType::TriggerBox && !entity.modelPath.empty())
 	{
 		entity.model = scene.LoadModel(entity.modelPath);
 	}
@@ -458,29 +459,10 @@ bool LoadScene(Scene& scene, PhysicsWorld& physicsWorld, const std::string& file
 		scene.Clear();
 		for (Entity& entity : loadedEntities)
 		{
-			if (entity.hasPhysics)
+			if ((entity.hasPhysics || entity.type == EntityType::TriggerBox)
+				&& !physicsWorld.RebuildEntityBody(entity, entity.model.get()))
 			{
-				switch (entity.type)
-				{
-				case EntityType::StaticProp:
-					entity.physicsBodyId = physicsWorld.CreateStaticBox(
-						entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, entity.transform.rotation);
-					break;
-				case EntityType::DynamicProp:
-				case EntityType::Enemy:
-					entity.physicsBodyId = physicsWorld.CreateDynamicBox(
-						entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, 1.0f, entity.transform.rotation);
-					break;
-				case EntityType::TriggerBox:
-					entity.physicsBodyId = physicsWorld.CreateTriggerBox(
-						entity.transform.position, entity.triggerSize, entity.transform.rotation,
-						entity.name, entity.triggerAction);
-					break;
-				}
-				if (entity.physicsBodyId == 0xFFFFFFFFu)
-				{
-					throw std::runtime_error("Failed to create a physics body for entity '" + entity.name + "'.");
-				}
+				throw std::runtime_error("Failed to create a physics body for entity '" + entity.name + "'.");
 			}
 			scene.AddEntity(std::move(entity));
 		}

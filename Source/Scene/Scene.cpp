@@ -54,6 +54,7 @@ Entity& Scene::AddEntity(std::string name, std::shared_ptr<Model> model, const T
 {
 	Entity entity;
 	entity.name = std::move(name);
+	entity.modelPath.clear();
 	entity.model = std::move(model);
 	entity.transform = transform;
 	return AddEntity(std::move(entity));

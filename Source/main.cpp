@@ -370,8 +370,8 @@ int main()
 		DebugUI::InteractionSettings interactionSettings;
 		ControlMode controlMode = ControlMode::FreeFly;
 		const std::filesystem::path modelPath = "Assets/test_model.glb";
-		std::shared_ptr<Model> sharedModel;
-		std::string modelStatus;
+		std::shared_ptr<Model> sharedModel = scene.LoadModel("primitive:cube");
+		std::string modelStatus = "Using built-in primitive cube";
 		std::error_code modelFileError;
 		if (std::filesystem::exists(modelPath, modelFileError))
 		{
@@ -382,41 +382,27 @@ int main()
 			}
 			catch (const std::exception& exception)
 			{
-				modelStatus = "Using fallback cube (model load failed)";
+				modelStatus = "Using built-in primitive cube (model load failed)";
 				LOG_ERROR("{}: {}", modelStatus, exception.what());
 			}
 		}
 		else if (modelFileError)
 		{
-			modelStatus = "Using fallback cube (asset check failed)";
+			modelStatus = "Using built-in primitive cube (asset check failed)";
 			LOG_ERROR("{}: {}", modelStatus, modelFileError.message());
 		}
 		else
 		{
-			modelStatus = "Using fallback cube (file not found)";
+			modelStatus = "Using built-in primitive cube (file not found)";
 		}
 
 		const auto attachPhysicsBody = [&](Entity& entity)
 		{
-			if (sharedModel)
-			{
-				const DirectX::XMFLOAT3& boundsMin = sharedModel->boundsMin;
-				const DirectX::XMFLOAT3& boundsMax = sharedModel->boundsMax;
-				entity.colliderHalfExtents = {
-					(boundsMax.x - boundsMin.x) * std::abs(entity.transform.scale.x) * 0.5f,
-					(boundsMax.y - boundsMin.y) * std::abs(entity.transform.scale.y) * 0.5f,
-					(boundsMax.z - boundsMin.z) * std::abs(entity.transform.scale.z) * 0.5f};
-				entity.colliderOffset = {
-					(boundsMin.x + boundsMax.x) * entity.transform.scale.x * 0.5f,
-					(boundsMin.y + boundsMax.y) * entity.transform.scale.y * 0.5f,
-					(boundsMin.z + boundsMax.z) * entity.transform.scale.z * 0.5f};
-			}
 			SetEntityType(entity, EntityType::DynamicProp);
-			entity.physicsBodyId = physicsWorld.CreateDynamicBox(
-				entity.GetPhysicsBodyPosition(),
-				entity.colliderHalfExtents,
-				1.0f,
-				entity.transform.rotation);
+			if (!physicsWorld.RebuildEntityBody(entity, sharedModel.get()))
+			{
+				throw std::runtime_error("Failed to create an initial physics body for entity '" + entity.name + "'.");
+			}
 		};
 
 		Transform centerTransform;

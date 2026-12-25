@@ -192,8 +192,61 @@ namespace
 	}
 }
 
+namespace
+{
+Model CreatePrimitiveModel(const std::string& primitivePath, ID3D11Device* device)
+{
+	Model model;
+	std::vector<Vertex> vertices;
+	std::vector<std::uint32_t> indices;
+	const auto appendFace = [&](const std::array<DirectX::XMFLOAT3, 4>& positions, const DirectX::XMFLOAT3& normal)
+	{
+		const std::uint32_t firstVertex = static_cast<std::uint32_t>(vertices.size());
+		const std::array<DirectX::XMFLOAT2, 4> uvs{{ { 0.0f, 1.0f }, { 1.0f, 1.0f }, { 1.0f, 0.0f }, { 0.0f, 0.0f } }};
+		for (std::size_t index = 0; index < positions.size(); ++index)
+		{
+			vertices.push_back({ positions[index], normal, uvs[index] });
+		}
+		indices.insert(indices.end(), { firstVertex, firstVertex + 1, firstVertex + 2, firstVertex, firstVertex + 2, firstVertex + 3 });
+	};
+
+	if (primitivePath == "primitive:cube")
+	{
+		constexpr float h = 0.5f;
+		appendFace({ DirectX::XMFLOAT3{ -h, -h, h }, { h, -h, h }, { h, h, h }, { -h, h, h } }, { 0.0f, 0.0f, 1.0f });
+		appendFace({ DirectX::XMFLOAT3{ h, -h, -h }, { -h, -h, -h }, { -h, h, -h }, { h, h, -h } }, { 0.0f, 0.0f, -1.0f });
+		appendFace({ DirectX::XMFLOAT3{ h, -h, h }, { h, -h, -h }, { h, h, -h }, { h, h, h } }, { 1.0f, 0.0f, 0.0f });
+		appendFace({ DirectX::XMFLOAT3{ -h, -h, -h }, { -h, -h, h }, { -h, h, h }, { -h, h, -h } }, { -1.0f, 0.0f, 0.0f });
+		appendFace({ DirectX::XMFLOAT3{ -h, h, -h }, { -h, h, h }, { h, h, h }, { h, h, -h } }, { 0.0f, 1.0f, 0.0f });
+		appendFace({ DirectX::XMFLOAT3{ -h, -h, h }, { -h, -h, -h }, { h, -h, -h }, { h, -h, h } }, { 0.0f, -1.0f, 0.0f });
+		model.boundsMin = { -h, -h, -h };
+		model.boundsMax = { h, h, h };
+	}
+	else if (primitivePath == "primitive:plane")
+	{
+		appendFace({ DirectX::XMFLOAT3{ -1.0f, 0.0f, -1.0f }, { -1.0f, 0.0f, 1.0f }, { 1.0f, 0.0f, 1.0f }, { 1.0f, 0.0f, -1.0f } }, { 0.0f, 1.0f, 0.0f });
+		model.boundsMin = { -1.0f, 0.0f, -1.0f };
+		model.boundsMax = { 1.0f, 0.0f, 1.0f };
+	}
+	else
+	{
+		throw std::invalid_argument("Unknown built-in primitive model path: " + primitivePath);
+	}
+
+	Mesh mesh;
+	mesh.Init(device, vertices, indices);
+	mesh.SetMaterialFactors({ 0.72f, 0.74f, 0.76f, 1.0f }, 0.0f, 0.85f);
+	model.meshes.push_back(std::move(mesh));
+	return model;
+}
+}
+
 Model LoadModel(const std::filesystem::path& path, ID3D11Device* device)
 {
+	if (device != nullptr && (path == "primitive:cube" || path == "primitive:plane"))
+	{
+		return CreatePrimitiveModel(path.string(), device);
+	}
 	if (device == nullptr || path.empty())
 	{
 		throw std::invalid_argument("Model loading requires a device and a file path.");
