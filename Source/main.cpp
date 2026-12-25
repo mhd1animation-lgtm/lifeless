@@ -6,6 +6,7 @@
 #include "Assets/ModelLoader.h"
 #include "Assets/TextureLoader.h"
 #include "Renderer/Camera.h"
+#include "Renderer/DebugRenderer.h"
 #include "Renderer/DX11Context.h"
 #include "Renderer/Shader.h"
 #include "Renderer/Skybox.h"
@@ -187,6 +188,11 @@ int main()
 		shader.Initialize(device, L"Shaders\\BasicColor.hlsl");
 		Shader shadowDepthShader;
 		shadowDepthShader.InitializeDepthOnly(device, L"Shaders\\ShadowDepth.hlsl");
+		DebugRenderer debugRenderer;
+		debugRenderer.Initialize(device);
+		LOG_INFO("Debug collider renderer initialized.");
+		bool showColliders = true;
+		bool loggedColliderLineCount = false;
 
 		constexpr UINT shadowMapSize = 2048;
 		D3D11_TEXTURE2D_DESC shadowTextureDesc{};
@@ -564,6 +570,7 @@ int main()
 				scene,
 				physicsWorld,
 				physicsSettings,
+				showColliders,
 				playerController,
 				playerHealth,
 				controlMode,
@@ -967,6 +974,67 @@ int main()
 					sceneSettings.lightDirection[2]
 				};
 				skybox.Render(context, camera, lightDirection);
+			}
+			debugRenderer.Clear();
+			if (showColliders && controlMode != ControlMode::FPS)
+			{
+				const std::size_t selectedEntityIndex = DebugUI::GetSelectedEntityIndex();
+				const std::vector<Entity>& entities = scene.GetEntities();
+				for (std::size_t index = 0; index < entities.size(); ++index)
+				{
+					const Entity& entity = entities[index];
+					if (!entity.hasPhysics && entity.type != EntityType::TriggerBox)
+					{
+						continue;
+					}
+
+					DirectX::XMFLOAT3 colliderCenter{};
+					DirectX::XMFLOAT3 colliderHalfExtents = entity.colliderHalfExtents;
+					DirectX::XMFLOAT4 color{};
+					if (entity.type == EntityType::TriggerBox)
+					{
+						colliderCenter = entity.transform.position;
+						colliderHalfExtents = {
+							entity.triggerSize.x * std::abs(entity.transform.scale.x) * 0.5f,
+							entity.triggerSize.y * std::abs(entity.transform.scale.y) * 0.5f,
+							entity.triggerSize.z * std::abs(entity.transform.scale.z) * 0.5f};
+						color = { 1.0f, 0.1f, 0.8f, 1.0f };
+					}
+					else
+					{
+						colliderCenter = entity.GetPhysicsBodyPosition();
+						if (entity.isStatic)
+						{
+							color = { 0.15f, 1.0f, 0.25f, 1.0f };
+						}
+						else if (entity.type == EntityType::Enemy)
+						{
+							color = { 1.0f, 0.9f, 0.1f, 1.0f };
+						}
+						else
+						{
+							color = { 0.0f, 0.9f, 1.0f, 1.0f };
+						}
+					}
+
+					if (index == selectedEntityIndex)
+					{
+						color = { 1.0f, 1.0f, 1.0f, 1.0f };
+					}
+					debugRenderer.DrawWireBox(
+						colliderCenter,
+						colliderHalfExtents,
+						entity.transform.rotation,
+						color);
+				}
+				graphics.BindMainRenderTargets();
+				debugRenderer.Render(context, viewProjection, true);
+				graphics.BindMainRenderTargets();
+				if (!loggedColliderLineCount)
+				{
+					LOG_INFO("Debug collider renderer submitted {} lines this frame.", debugRenderer.GetLineCount());
+					loggedColliderLineCount = true;
+				}
 			}
 			if (controlMode == ControlMode::FPS)
 			{

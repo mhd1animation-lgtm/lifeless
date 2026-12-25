@@ -594,6 +594,7 @@ namespace DebugUI
 		Scene& scene,
 		PhysicsWorld& physicsWorld,
 		PhysicsSettings& physicsSettings,
+		bool& showColliders,
 		PlayerController& playerController,
 		Health& playerHealth,
 		ControlMode& controlMode,
@@ -665,15 +666,6 @@ namespace DebugUI
 			ImGui::Begin(name, nullptr, panelFlags);
 		};
 
-		if (controlMode == ControlMode::FPS)
-		{
-			if (consoleOverlayVisible)
-			{
-				DrawConsolePanel(origin, ImVec2(viewportSize.x, overlayHeight), true);
-			}
-			return;
-		}
-
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 3.0f));
 		beginPanel("##EditorToolbar", origin, ImVec2(viewportSize.x, toolbarHeight));
 		ImGui::TextColored(ImVec4(0.40f, 0.78f, 0.82f, 1.0f), "lifeless Engine");
@@ -707,6 +699,10 @@ namespace DebugUI
 		}
 		ImGui::SameLine(0.0f, 12.0f);
 		ImGui::Checkbox("Simulate Physics", &physicsSettings.simulatePhysics);
+		ImGui::SameLine(0.0f, 10.0f);
+		ImGui::PushStyleColor(ImGuiCol_CheckMark, ImVec4(0.30f, 1.0f, 0.42f, 1.0f));
+		ImGui::Checkbox("Show Colliders", &showColliders);
+		ImGui::PopStyleColor();
 		ImGui::SameLine();
 		if (ImGui::Button("Drop / Reset Entities"))
 		{
@@ -725,6 +721,15 @@ namespace DebugUI
 		ImGui::TextDisabled("D3D11 x64");
 		ImGui::End();
 		ImGui::PopStyleVar();
+
+		if (controlMode == ControlMode::FPS)
+		{
+			if (consoleOverlayVisible)
+			{
+				DrawConsolePanel(origin, ImVec2(viewportSize.x, overlayHeight), true);
+			}
+			return;
+		}
 
 		std::vector<Entity>& entities = scene.GetEntities();
 		const auto recreateEntityPhysics = [&](Entity& entity)
@@ -968,6 +973,29 @@ namespace DebugUI
 					|| previousRotation.z != selectedEntity.transform.rotation.z;
 				if (selectedEntity.hasPhysics && scaleChanged)
 				{
+					if (selectedEntity.type != EntityType::TriggerBox && !selectedEntity.model)
+					{
+						constexpr float MinimumHalfExtent = 0.05f;
+						const auto getScaleRatio = [](float previous, float current)
+						{
+							const float previousMagnitude = std::abs(previous);
+							return previousMagnitude > 1.0e-6f
+								? std::abs(current) / previousMagnitude
+								: std::abs(current);
+						};
+						const auto getOffsetScaleRatio = [](float previous, float current)
+						{
+							return std::abs(previous) > 1.0e-6f ? current / previous : current;
+						};
+						selectedEntity.colliderHalfExtents = {
+							std::max(selectedEntity.colliderHalfExtents.x * getScaleRatio(previousScale.x, selectedEntity.transform.scale.x), MinimumHalfExtent),
+							std::max(selectedEntity.colliderHalfExtents.y * getScaleRatio(previousScale.y, selectedEntity.transform.scale.y), MinimumHalfExtent),
+							std::max(selectedEntity.colliderHalfExtents.z * getScaleRatio(previousScale.z, selectedEntity.transform.scale.z), MinimumHalfExtent)};
+						selectedEntity.colliderOffset = {
+							selectedEntity.colliderOffset.x * getOffsetScaleRatio(previousScale.x, selectedEntity.transform.scale.x),
+							selectedEntity.colliderOffset.y * getOffsetScaleRatio(previousScale.y, selectedEntity.transform.scale.y),
+							selectedEntity.colliderOffset.z * getOffsetScaleRatio(previousScale.z, selectedEntity.transform.scale.z)};
+					}
 					recreateEntityPhysics(selectedEntity);
 				}
 				else if (selectedEntity.hasPhysics && transformChanged)
@@ -1315,6 +1343,11 @@ namespace DebugUI
 			}
 		}
 		return false;
+	}
+
+	std::size_t GetSelectedEntityIndex() noexcept
+	{
+		return g_selectedEntityIndex;
 	}
 
 	void DrawCrosshair(bool dynamicTarget)

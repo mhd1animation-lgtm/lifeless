@@ -61,6 +61,7 @@ namespace DebugUI
 		Scene& scene,
 		PhysicsWorld& physicsWorld,
 		PhysicsSettings& physicsSettings,
+		bool& showColliders,
 		PlayerController& playerController,
 		Health& playerHealth,
 		ControlMode& controlMode,
@@ -78,6 +79,7 @@ namespace DebugUI
 		std::size_t normalTextureCount,
 		std::size_t metallicRoughnessTextureCount);
 	bool SelectEntityByPhysicsBodyId(Scene& scene, std::uint32_t bodyId);
+	std::size_t GetSelectedEntityIndex() noexcept;
 	void DrawCrosshair(bool dynamicTarget);
 	void Render();
 	bool ProcessWin32Message(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);

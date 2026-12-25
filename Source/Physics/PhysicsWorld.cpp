@@ -538,8 +538,12 @@ bool PhysicsWorld::RebuildEntityBody(Entity& entity, const Model* model)
 			entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, 1.0f, entity.transform.rotation);
 		break;
 	case EntityType::TriggerBox:
+		const DirectX::XMFLOAT3 triggerSize{
+			entity.triggerSize.x * std::abs(entity.transform.scale.x),
+			entity.triggerSize.y * std::abs(entity.transform.scale.y),
+			entity.triggerSize.z * std::abs(entity.transform.scale.z)};
 		entity.physicsBodyId = CreateTriggerBox(
-			entity.transform.position, entity.triggerSize, entity.transform.rotation,
+			entity.transform.position, triggerSize, entity.transform.rotation,
 			entity.name, entity.triggerAction);
 		break;
 	default:
