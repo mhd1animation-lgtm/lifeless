@@ -394,6 +394,7 @@ int main()
 		}
 
 		bool cursorLocked = false;
+		bool consoleRestoreCursorLock = false;
 		input.SetCursorLocked(false, window.GetHWND());
 
 		const auto drawWithMaterial = [&](const Mesh& mesh)
@@ -456,6 +457,24 @@ int main()
 				continue;
 			}
 
+			bool consoleClosedThisFrame = false;
+			if (input.IsKeyPressed(VK_OEM_3))
+			{
+				if (DebugUI::IsConsoleOpen())
+				{
+					DebugUI::ToggleConsole();
+					consoleClosedThisFrame = true;
+					cursorLocked = consoleRestoreCursorLock && controlMode == ControlMode::FPS;
+					consoleRestoreCursorLock = false;
+				}
+				else
+				{
+					consoleRestoreCursorLock = controlMode == ControlMode::FPS && cursorLocked;
+					DebugUI::ToggleConsole();
+				}
+			}
+			const bool consoleOpen = DebugUI::IsConsoleOpen();
+
 			DebugUI::BeginFrame(
 				audioEngine,
 				camera,
@@ -479,10 +498,10 @@ int main()
 				metallicRoughnessTextureCount);
 			const ImGuiIO& imguiIO = ImGui::GetIO();
 			const bool unlockRequested = input.IsKeyPressed(VK_ESCAPE) || input.IsKeyPressed(VK_TAB)
-				|| (controlMode == ControlMode::FPS && imguiIO.WantCaptureKeyboard);
+				|| (controlMode == ControlMode::FPS && imguiIO.WantCaptureKeyboard && !consoleClosedThisFrame);
 			const bool mousePressed = input.IsKeyPressed(VK_LBUTTON) || input.IsKeyPressed(VK_RBUTTON);
 			bool justLocked = false;
-			if (unlockRequested)
+			if (consoleOpen || unlockRequested)
 			{
 				cursorLocked = false;
 			}
@@ -504,8 +523,8 @@ int main()
 			{
 				input.SetCursorLocked(false, window.GetHWND());
 			}
-			const bool allowMouseLook = cursorLocked && !justLocked && !imguiIO.WantCaptureMouse;
-			camera.Update(time.GetDeltaTime(), input, allowMouseLook, controlMode == ControlMode::FreeFly);
+			const bool allowMouseLook = cursorLocked && !justLocked && !consoleOpen && !imguiIO.WantCaptureMouse;
+			camera.Update(time.GetDeltaTime(), input, allowMouseLook, !consoleOpen && controlMode == ControlMode::FreeFly);
 
 			if (width != renderWidth || height != renderHeight)
 			{
@@ -518,7 +537,7 @@ int main()
 			if (physicsSettings.simulatePhysics || controlMode == ControlMode::FPS)
 			{
 				physicsWorld.Step(time.GetDeltaTime());
-				if (controlMode == ControlMode::FPS && cursorLocked
+				if (controlMode == ControlMode::FPS && cursorLocked && !consoleOpen
 					&& !imguiIO.WantCaptureMouse && !imguiIO.WantCaptureKeyboard)
 				{
 					const bool sprint = input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_SHIFT);
@@ -575,7 +594,7 @@ int main()
 					}
 				}
 			}
-			const bool canInteract = controlMode == ControlMode::FPS && cursorLocked && !justLocked
+			const bool canInteract = controlMode == ControlMode::FPS && cursorLocked && !justLocked && !consoleOpen
 				&& !imguiIO.WantCaptureMouse;
 			if (canInteract && input.IsKeyPressed(VK_LBUTTON) && targetedEntity != nullptr
 				&& DebugUI::SelectEntityByPhysicsBodyId(scene, targetHit.bodyId.GetIndexAndSequenceNumber()))

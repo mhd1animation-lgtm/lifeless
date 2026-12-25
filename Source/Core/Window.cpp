@@ -126,7 +126,7 @@ LRESULT CALLBACK Window::WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPAR
 			window->m_input.HandleMessage(message, wParam, lParam);
 		}
 		if (message == WM_KEYDOWN && wParam == VK_ESCAPE
-			&& (lParam & (1LL << 30)) == 0 && !window->m_input.IsCursorLocked())
+			&& (lParam & (1LL << 30)) == 0 && !window->m_input.IsCursorLocked() && !DebugUI::IsConsoleOpen())
 		{
 			PostMessageW(hwnd, WM_CLOSE, 0, 0);
 		}

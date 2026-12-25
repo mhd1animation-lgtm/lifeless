@@ -43,10 +43,18 @@ namespace
 	int g_commandHistoryPosition = -1;
 	std::string g_commandHistoryDraft;
 	bool g_commandInputFocusRequested = false;
+	bool g_consoleOpen = false;
+	bool g_consoleWindowFocusRequested = false;
+	float g_consoleAnim = 0.0f;
 	bool g_builtInCommandsRegistered = false;
 
 	int CommandHistoryCallback(ImGuiInputTextCallbackData* data)
 	{
+		if (data->EventFlag == ImGuiInputTextFlags_CallbackCharFilter)
+		{
+			return data->EventChar == '`' || data->EventChar == '~' ? 1 : 0;
+		}
+
 		const std::vector<std::string>& history = Console::GetHistory();
 		if (history.empty())
 		{
@@ -93,6 +101,148 @@ namespace
 		g_commandHistoryPosition = -1;
 		g_commandHistoryDraft.clear();
 		g_commandInputFocusRequested = true;
+	}
+
+	void DrawConsolePanel(ImVec2 position, ImVec2 size, bool overlay)
+	{
+		if (overlay)
+		{
+			ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.035f, 0.075f, 0.10f, 0.90f));
+			ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.025f, 0.055f, 0.075f, 0.88f));
+		}
+
+		ImGui::SetNextWindowPos(position);
+		ImGui::SetNextWindowSize(size);
+		if (overlay && g_consoleWindowFocusRequested)
+		{
+			ImGui::SetNextWindowFocus();
+			g_consoleWindowFocusRequested = false;
+		}
+		ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar
+			| ImGuiWindowFlags_NoResize
+			| ImGuiWindowFlags_NoMove
+			| ImGuiWindowFlags_NoCollapse
+			| ImGuiWindowFlags_NoSavedSettings;
+#ifdef IMGUI_HAS_DOCK
+		flags |= ImGuiWindowFlags_NoDocking;
+#endif
+		ImGui::Begin("Console / Log", nullptr, flags);
+		if (ImGui::Checkbox("All", &g_showAllLogs))
+		{
+			g_showInfoLogs = g_showSuccessLogs = g_showWarnLogs = g_showErrorLogs = g_showDebugLogs = g_showAllLogs;
+		}
+		ImGui::SameLine();
+		ImGui::Checkbox("Info", &g_showInfoLogs);
+		ImGui::SameLine();
+		ImGui::Checkbox("Success", &g_showSuccessLogs);
+		ImGui::SameLine();
+		ImGui::Checkbox("Warn", &g_showWarnLogs);
+		ImGui::SameLine();
+		ImGui::Checkbox("Error", &g_showErrorLogs);
+		ImGui::SameLine();
+		ImGui::Checkbox("Debug", &g_showDebugLogs);
+		g_showAllLogs = g_showInfoLogs && g_showSuccessLogs && g_showWarnLogs && g_showErrorLogs && g_showDebugLogs;
+		ImGui::SameLine(0.0f, 8.0f);
+		if (ImGui::Button("Clear"))
+		{
+			Logger::Clear();
+		}
+		ImGui::SameLine(0.0f, 10.0f);
+		ImGui::TextUnformatted("Search");
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(150.0f);
+		ImGui::InputText("##LogSearch", g_logSearch, sizeof(g_logSearch));
+		ImGui::SameLine();
+		ImGui::Checkbox("Auto-scroll", &g_autoScrollLogs);
+
+		const float logAreaHeight = std::max(0.0f, ImGui::GetContentRegionAvail().y - 34.0f);
+		if (ImGui::BeginChild("LogEntries", ImVec2(0.0f, logAreaHeight), true))
+		{
+			const bool wasAtBottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
+			bool hasVisibleEntries = false;
+			for (const LogEntry& entry : Logger::GetEntries())
+			{
+				ImVec4 color;
+				const char* levelName;
+				bool showEntry = false;
+				switch (entry.level)
+				{
+				case LogLevel::Info:
+					showEntry = g_showInfoLogs;
+					color = ImVec4(0.83f, 0.88f, 0.93f, 1.0f);
+					levelName = "INFO";
+					break;
+				case LogLevel::Success:
+					showEntry = g_showSuccessLogs;
+					color = ImVec4(0.30f, 0.82f, 0.48f, 1.0f);
+					levelName = "SUCCESS";
+					break;
+				case LogLevel::Warn:
+					showEntry = g_showWarnLogs;
+					color = ImVec4(0.96f, 0.76f, 0.25f, 1.0f);
+					levelName = "WARN";
+					break;
+				case LogLevel::Error:
+					showEntry = g_showErrorLogs;
+					color = ImVec4(0.96f, 0.34f, 0.36f, 1.0f);
+					levelName = "ERROR";
+					break;
+				case LogLevel::Debug:
+					showEntry = g_showDebugLogs;
+					color = ImVec4(0.32f, 0.76f, 0.86f, 1.0f);
+					levelName = "DEBUG";
+					break;
+				default:
+					continue;
+				}
+				if (!showEntry || (g_logSearch[0] != '\0' && entry.message.find(g_logSearch) == std::string::npos))
+				{
+					continue;
+				}
+
+				hasVisibleEntries = true;
+				ImGui::PushStyleColor(ImGuiCol_Text, color);
+				ImGui::Text("[%s] [%s] %s", entry.timestamp.c_str(), levelName, entry.message.c_str());
+				ImGui::PopStyleColor();
+			}
+			if (!hasVisibleEntries)
+			{
+				ImGui::TextDisabled("No log entries match the current filters.");
+			}
+			if (g_autoScrollLogs && wasAtBottom)
+			{
+				ImGui::SetScrollHereY(1.0f);
+			}
+		}
+		ImGui::EndChild();
+		if (g_commandInputFocusRequested)
+		{
+			ImGui::SetKeyboardFocusHere();
+			g_commandInputFocusRequested = false;
+		}
+		ImGui::SetNextItemWidth(-70.0f);
+		const bool commandSubmitted = ImGui::InputTextWithHint(
+			"##CommandInput",
+			"Enter a command...",
+			g_commandInput,
+			sizeof(g_commandInput),
+			ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory | ImGuiInputTextFlags_CallbackCharFilter,
+			CommandHistoryCallback);
+		if (commandSubmitted)
+		{
+			RunConsoleCommand();
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Run"))
+		{
+			RunConsoleCommand();
+		}
+		ImGui::End();
+
+		if (overlay)
+		{
+			ImGui::PopStyleColor(2);
+		}
 	}
 
 	bool SetControlMode(Camera& camera, PlayerController& playerController, ControlMode& controlMode, ControlMode requestedMode)
@@ -262,6 +412,21 @@ namespace DebugUI
 		}
 	}
 
+	void ToggleConsole() noexcept
+	{
+		g_consoleOpen = !g_consoleOpen;
+		if (g_consoleOpen)
+		{
+			g_commandInputFocusRequested = true;
+			g_consoleWindowFocusRequested = true;
+		}
+	}
+
+	bool IsConsoleOpen() noexcept
+	{
+		return g_consoleOpen;
+	}
+
 	void BeginFrame(
 		AudioEngine& audioEngine,
 		Camera& camera,
@@ -316,9 +481,14 @@ namespace DebugUI
 		const ImVec2 viewportSize = viewport->Size;
 		const float toolbarHeight = 38.0f;
 		const float consoleHeight = std::min(viewportSize.y, std::min(180.0f, std::max(120.0f, viewportSize.y * 0.25f)));
+		const float animationStep = std::clamp(ImGui::GetIO().DeltaTime * 12.0f, 0.0f, 1.0f);
+		g_consoleAnim += ((g_consoleOpen ? 1.0f : 0.0f) - g_consoleAnim) * animationStep;
+		const float overlayHeight = viewportSize.y * 0.42f * g_consoleAnim;
+		const bool consoleOverlayVisible = g_consoleOpen || g_consoleAnim > 0.001f;
+		const float dockedConsoleHeight = consoleOverlayVisible ? 0.0f : consoleHeight;
 		const float leftWidth = std::min(220.0f, viewportSize.x * 0.24f);
 		const float rightWidth = std::min(300.0f, viewportSize.x * 0.30f);
-		const float panelHeight = std::max(0.0f, viewportSize.y - toolbarHeight - consoleHeight);
+		const float panelHeight = std::max(0.0f, viewportSize.y - toolbarHeight - dockedConsoleHeight);
 		const ImGuiWindowFlags panelFlags = ImGuiWindowFlags_NoTitleBar
 			| ImGuiWindowFlags_NoResize
 			| ImGuiWindowFlags_NoMove
@@ -393,118 +563,6 @@ namespace DebugUI
 		ImGui::TextDisabled("D3D11 x64");
 		ImGui::End();
 		ImGui::PopStyleVar();
-
-		beginPanel("Console / Log", ImVec2(origin.x, origin.y + viewportSize.y - consoleHeight), ImVec2(viewportSize.x, consoleHeight));
-		if (ImGui::Checkbox("All", &g_showAllLogs))
-		{
-			g_showInfoLogs = g_showSuccessLogs = g_showWarnLogs = g_showErrorLogs = g_showDebugLogs = g_showAllLogs;
-		}
-		ImGui::SameLine();
-		ImGui::Checkbox("Info", &g_showInfoLogs);
-		ImGui::SameLine();
-		ImGui::Checkbox("Success", &g_showSuccessLogs);
-		ImGui::SameLine();
-		ImGui::Checkbox("Warn", &g_showWarnLogs);
-		ImGui::SameLine();
-		ImGui::Checkbox("Error", &g_showErrorLogs);
-		ImGui::SameLine();
-		ImGui::Checkbox("Debug", &g_showDebugLogs);
-		g_showAllLogs = g_showInfoLogs && g_showSuccessLogs && g_showWarnLogs && g_showErrorLogs && g_showDebugLogs;
-		ImGui::SameLine(0.0f, 8.0f);
-		if (ImGui::Button("Clear"))
-		{
-			Logger::Clear();
-		}
-		ImGui::SameLine(0.0f, 10.0f);
-		ImGui::TextUnformatted("Search");
-		ImGui::SameLine();
-		ImGui::SetNextItemWidth(150.0f);
-		ImGui::InputText("##LogSearch", g_logSearch, sizeof(g_logSearch));
-		ImGui::SameLine();
-		ImGui::Checkbox("Auto-scroll", &g_autoScrollLogs);
-
-		if (ImGui::BeginChild("LogEntries", ImVec2(0.0f, -36.0f), true))
-		{
-			const bool wasAtBottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
-			bool hasVisibleEntries = false;
-			for (const LogEntry& entry : Logger::GetEntries())
-			{
-				ImVec4 color;
-				const char* levelName;
-				bool showEntry = false;
-				switch (entry.level)
-				{
-				case LogLevel::Info:
-					showEntry = g_showInfoLogs;
-					color = ImVec4(0.83f, 0.88f, 0.93f, 1.0f);
-					levelName = "INFO";
-					break;
-				case LogLevel::Success:
-					showEntry = g_showSuccessLogs;
-					color = ImVec4(0.30f, 0.82f, 0.48f, 1.0f);
-					levelName = "SUCCESS";
-					break;
-				case LogLevel::Warn:
-					showEntry = g_showWarnLogs;
-					color = ImVec4(0.96f, 0.76f, 0.25f, 1.0f);
-					levelName = "WARN";
-					break;
-				case LogLevel::Error:
-					showEntry = g_showErrorLogs;
-					color = ImVec4(0.96f, 0.34f, 0.36f, 1.0f);
-					levelName = "ERROR";
-					break;
-				case LogLevel::Debug:
-					showEntry = g_showDebugLogs;
-					color = ImVec4(0.32f, 0.76f, 0.86f, 1.0f);
-					levelName = "DEBUG";
-					break;
-				default:
-					continue;
-				}
-				if (!showEntry || (g_logSearch[0] != '\0' && entry.message.find(g_logSearch) == std::string::npos))
-				{
-					continue;
-				}
-
-				hasVisibleEntries = true;
-				ImGui::PushStyleColor(ImGuiCol_Text, color);
-				ImGui::Text("[%s] [%s] %s", entry.timestamp.c_str(), levelName, entry.message.c_str());
-				ImGui::PopStyleColor();
-			}
-			if (!hasVisibleEntries)
-			{
-				ImGui::TextDisabled("No log entries match the current filters.");
-			}
-			if (g_autoScrollLogs && wasAtBottom)
-			{
-				ImGui::SetScrollHereY(1.0f);
-			}
-		}
-		ImGui::EndChild();
-		if (g_commandInputFocusRequested)
-		{
-			ImGui::SetKeyboardFocusHere();
-			g_commandInputFocusRequested = false;
-		}
-		ImGui::SetNextItemWidth(-70.0f);
-		const bool commandSubmitted = ImGui::InputTextWithHint(
-			"##CommandInput",
-			"Enter a command...",
-			g_commandInput,
-			sizeof(g_commandInput),
-			ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory,
-			CommandHistoryCallback);
-		if (commandSubmitted)
-		{
-			RunConsoleCommand();
-		}
-		ImGui::SameLine();
-		if (ImGui::Button("Run"))
-		{
-			RunConsoleCommand();
-		}
-		ImGui::End();
 
 		std::vector<Entity>& entities = scene.GetEntities();
 		if (g_selectedEntityIndex >= entities.size())
@@ -719,6 +777,21 @@ namespace DebugUI
 			ImGui::TextDisabled("Free Fly: hold Right-Click to look around");
 		}
 		ImGui::End();
+
+		if (consoleOverlayVisible)
+		{
+			DrawConsolePanel(
+				ImVec2(origin.x, origin.y + toolbarHeight),
+				ImVec2(viewportSize.x, overlayHeight),
+				true);
+		}
+		else
+		{
+			DrawConsolePanel(
+				ImVec2(origin.x, origin.y + viewportSize.y - consoleHeight),
+				ImVec2(viewportSize.x, consoleHeight),
+				false);
+		}
 	}
 
 	bool SelectEntityByPhysicsBodyId(Scene& scene, std::uint32_t bodyId)
