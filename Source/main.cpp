@@ -118,7 +118,6 @@ namespace
 
 		~SceneResourceShutdownGuard()
 		{
-			DebugUI::Shutdown();
 			scene.Clear();
 			TextureLoader::ClearFallbackTextureCache();
 			context->ClearState();
@@ -284,14 +283,14 @@ int main()
 
 		const float cornerNormal = 0.577350269f;
 		const std::vector<Vertex> cubeVertices{
-			{ { -1.0f, -1.0f, -1.0f }, { -cornerNormal, -cornerNormal, -cornerNormal }, { 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f, 1.0f } },
-			{ { -1.0f,  1.0f, -1.0f }, { -cornerNormal,  cornerNormal, -cornerNormal }, { 0.0f, 1.0f }, { 0.0f, 1.0f, 0.0f, 1.0f } },
-			{ {  1.0f,  1.0f, -1.0f }, {  cornerNormal,  cornerNormal, -cornerNormal }, { 1.0f, 1.0f }, { 0.0f, 0.0f, 1.0f, 1.0f } },
-			{ {  1.0f, -1.0f, -1.0f }, {  cornerNormal, -cornerNormal, -cornerNormal }, { 1.0f, 0.0f }, { 1.0f, 1.0f, 0.0f, 1.0f } },
-			{ { -1.0f, -1.0f,  1.0f }, { -cornerNormal, -cornerNormal,  cornerNormal }, { 0.0f, 0.0f }, { 1.0f, 0.0f, 1.0f, 1.0f } },
-			{ { -1.0f,  1.0f,  1.0f }, { -cornerNormal,  cornerNormal,  cornerNormal }, { 0.0f, 1.0f }, { 0.0f, 1.0f, 1.0f, 1.0f } },
-			{ {  1.0f,  1.0f,  1.0f }, {  cornerNormal,  cornerNormal,  cornerNormal }, { 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f, 1.0f } },
-			{ {  1.0f, -1.0f,  1.0f }, {  cornerNormal, -cornerNormal,  cornerNormal }, { 1.0f, 0.0f }, { 1.0f, 0.5f, 0.0f, 1.0f } }
+			{ { -1.0f, -1.0f, -1.0f },{ -cornerNormal, -cornerNormal, -cornerNormal },{ 0.0f, 0.0f },{ 1.0f, 0.0f, 0.0f, 1.0f } },
+			{ { -1.0f,  1.0f, -1.0f },{ -cornerNormal,  cornerNormal, -cornerNormal },{ 0.0f, 1.0f },{ 0.0f, 1.0f, 0.0f, 1.0f } },
+			{ { 1.0f,  1.0f, -1.0f },{ cornerNormal,  cornerNormal, -cornerNormal },{ 1.0f, 1.0f },{ 0.0f, 0.0f, 1.0f, 1.0f } },
+			{ { 1.0f, -1.0f, -1.0f },{ cornerNormal, -cornerNormal, -cornerNormal },{ 1.0f, 0.0f },{ 1.0f, 1.0f, 0.0f, 1.0f } },
+			{ { -1.0f, -1.0f,  1.0f },{ -cornerNormal, -cornerNormal,  cornerNormal },{ 0.0f, 0.0f },{ 1.0f, 0.0f, 1.0f, 1.0f } },
+			{ { -1.0f,  1.0f,  1.0f },{ -cornerNormal,  cornerNormal,  cornerNormal },{ 0.0f, 1.0f },{ 0.0f, 1.0f, 1.0f, 1.0f } },
+			{ { 1.0f,  1.0f,  1.0f },{ cornerNormal,  cornerNormal,  cornerNormal },{ 1.0f, 1.0f },{ 0.0f, 0.0f, 1.0f, 1.0f } },
+			{ { 1.0f, -1.0f,  1.0f },{ cornerNormal, -cornerNormal,  cornerNormal },{ 1.0f, 0.0f },{ 1.0f, 0.5f, 0.0f, 1.0f } }
 		};
 		const std::vector<std::uint32_t> cubeIndices{
 			0, 1, 2, 0, 2, 3,
@@ -322,13 +321,13 @@ int main()
 				const bool alternate = ((xIndex + zIndex) & 1) != 0;
 				const DirectX::XMFLOAT4 color = alternate
 					? DirectX::XMFLOAT4{ 0.20f, 0.24f, 0.28f, 1.0f }
-					: DirectX::XMFLOAT4{ 0.10f, 0.14f, 0.16f, 1.0f };
+				: DirectX::XMFLOAT4{ 0.10f, 0.14f, 0.16f, 1.0f };
 
 				const std::uint32_t firstIndex = static_cast<std::uint32_t>(groundVertices.size());
-				groundVertices.push_back({ { minX, 0.0f, minZ }, { 0.0f, 1.0f, 0.0f }, { minX, minZ }, color });
-				groundVertices.push_back({ { minX, 0.0f, maxZ }, { 0.0f, 1.0f, 0.0f }, { minX, maxZ }, color });
-				groundVertices.push_back({ { maxX, 0.0f, minZ }, { 0.0f, 1.0f, 0.0f }, { maxX, minZ }, color });
-				groundVertices.push_back({ { maxX, 0.0f, maxZ }, { 0.0f, 1.0f, 0.0f }, { maxX, maxZ }, color });
+				groundVertices.push_back({ { minX, 0.0f, minZ },{ 0.0f, 1.0f, 0.0f },{ minX, minZ }, color });
+				groundVertices.push_back({ { minX, 0.0f, maxZ },{ 0.0f, 1.0f, 0.0f },{ minX, maxZ }, color });
+				groundVertices.push_back({ { maxX, 0.0f, minZ },{ 0.0f, 1.0f, 0.0f },{ maxX, minZ }, color });
+				groundVertices.push_back({ { maxX, 0.0f, maxZ },{ 0.0f, 1.0f, 0.0f },{ maxX, maxZ }, color });
 				groundIndices.push_back(firstIndex);
 				groundIndices.push_back(firstIndex + 1);
 				groundIndices.push_back(firstIndex + 2);
@@ -404,13 +403,13 @@ int main()
 		}
 
 		const auto attachPhysicsBody = [&](Entity& entity)
-		{
-			SetEntityType(entity, EntityType::DynamicProp);
-			if (!physicsWorld.RebuildEntityBody(entity, sharedModel.get()))
 			{
-				throw std::runtime_error("Failed to create an initial physics body for entity '" + entity.name + "'.");
-			}
-		};
+				SetEntityType(entity, EntityType::DynamicProp);
+				if (!physicsWorld.RebuildEntityBody(entity, sharedModel.get()))
+				{
+					throw std::runtime_error("Failed to create an initial physics body for entity '" + entity.name + "'.");
+				}
+			};
 
 		Transform centerTransform;
 		centerTransform.position = { 0.0f, 5.0f, 0.0f };
@@ -429,27 +428,6 @@ int main()
 		scene.AddEntity("King_Right", sharedModel, rightTransform);
 		attachPhysicsBody(scene.GetEntities().back());
 		Enemy enemy(scene, physicsWorld, { 0.0f, 1.0f, 0.0f });
-		const auto restoreInitialEntityTransform = [&](const char* name, const Transform& transform)
-		{
-			const auto entity = std::find_if(
-				scene.GetEntities().begin(),
-				scene.GetEntities().end(),
-				[name](const Entity& candidate) { return candidate.name == name; });
-			if (entity == scene.GetEntities().end())
-			{
-				return;
-			}
-
-			entity->transform = transform;
-			if (entity->hasPhysics
-				&& !physicsWorld.SetBodyTransform(
-					entity->physicsBodyId,
-					entity->GetPhysicsBodyPosition(),
-					entity->transform.rotation))
-			{
-				throw std::runtime_error("Scene respawn failed because an entity physics body could not be repositioned.");
-			}
-		};
 		LOG_INFO("Scene loaded with {} entities.", scene.GetEntities().size());
 
 		const std::size_t meshCount = sharedModel ? sharedModel->meshes.size() : 1;
@@ -471,145 +449,152 @@ int main()
 		bool cursorLocked = false;
 		bool consoleRestoreCursorLock = false;
 		float shotCooldown = 0.0f;
+		float titleUpdateTimer = 0.0f;
+		std::string currentScenePath = "Assets/Scenes/default_scene.json";
+		DirectX::XMFLOAT3 currentPlayerSpawn = { 0.0f, 1.0f, 5.0f };
 		input.SetCursorLocked(false, window.GetHWND());
 
-		const auto loadFirstLevel = [&]()
-		{
-			SceneSerializer::SceneSettings loadedSettings;
-			loadedSettings.playerSpawn = playerController.GetPosition();
-			loadedSettings.lightDirection = { sceneSettings.lightDirection[0], sceneSettings.lightDirection[1], sceneSettings.lightDirection[2] };
-			loadedSettings.lightColor = { sceneSettings.lightColor[0], sceneSettings.lightColor[1], sceneSettings.lightColor[2] };
-			loadedSettings.lightIntensity = sceneSettings.lightIntensity;
-			loadedSettings.ambientIntensity = sceneSettings.ambientIntensity;
-			loadedSettings.iblIntensity = sceneSettings.iblIntensity;
-			loadedSettings.enableShadows = sceneSettings.enableShadows;
-			loadedSettings.shadowBias = sceneSettings.shadowBias;
-			loadedSettings.shadowDistance = sceneSettings.shadowDistance;
-			loadedSettings.enableSkybox = sceneSettings.enableSkybox;
-			loadedSettings.useNormalMap = sceneSettings.useNormalMap;
-			loadedSettings.gravity = playerController.GetSettings().gravity;
-			loadedSettings.eyeHeight = playerController.GetSettings().eyeHeight;
-			loadedSettings.interactDistance = interactionSettings.interactDistance;
-			loadedSettings.impulseStrength = interactionSettings.impulseStrength;
-			loadedSettings.masterVolume = audioEngine.GetMasterVolume();
-			loadedSettings.mute = audioEngine.IsMuted();
-			loadedSettings.simulatePhysics = physicsSettings.simulatePhysics;
-			loadedSettings.clearColor = { sceneSettings.clearColor[0], sceneSettings.clearColor[1], sceneSettings.clearColor[2], sceneSettings.clearColor[3] };
-			if (!SceneSerializer::LoadScene(scene, physicsWorld, "Assets/Scenes/default_scene.json", loadedSettings))
+		// Unified scene loader used for initial load, level transitions, and player respawn.
+		const auto loadSceneFromPath = [&](const std::string& path) -> bool
 			{
-				return false;
-			}
+				SceneSerializer::SceneSettings loadedSettings;
+				loadedSettings.playerSpawn = playerController.GetPosition();
+				loadedSettings.lightDirection = { sceneSettings.lightDirection[0], sceneSettings.lightDirection[1], sceneSettings.lightDirection[2] };
+				loadedSettings.lightColor = { sceneSettings.lightColor[0], sceneSettings.lightColor[1], sceneSettings.lightColor[2] };
+				loadedSettings.lightIntensity = sceneSettings.lightIntensity;
+				loadedSettings.ambientIntensity = sceneSettings.ambientIntensity;
+				loadedSettings.iblIntensity = sceneSettings.iblIntensity;
+				loadedSettings.enableShadows = sceneSettings.enableShadows;
+				loadedSettings.shadowBias = sceneSettings.shadowBias;
+				loadedSettings.shadowDistance = sceneSettings.shadowDistance;
+				loadedSettings.enableSkybox = sceneSettings.enableSkybox;
+				loadedSettings.useNormalMap = sceneSettings.useNormalMap;
+				loadedSettings.gravity = playerController.GetSettings().gravity;
+				loadedSettings.eyeHeight = playerController.GetSettings().eyeHeight;
+				loadedSettings.interactDistance = interactionSettings.interactDistance;
+				loadedSettings.impulseStrength = interactionSettings.impulseStrength;
+				loadedSettings.masterVolume = audioEngine.GetMasterVolume();
+				loadedSettings.mute = audioEngine.IsMuted();
+				loadedSettings.simulatePhysics = physicsSettings.simulatePhysics;
+				loadedSettings.clearColor = { sceneSettings.clearColor[0], sceneSettings.clearColor[1], sceneSettings.clearColor[2], sceneSettings.clearColor[3] };
+				if (!SceneSerializer::LoadScene(scene, physicsWorld, path, loadedSettings))
+				{
+					return false;
+				}
 
-			sceneSettings.lightDirection[0] = loadedSettings.lightDirection.x;
-			sceneSettings.lightDirection[1] = loadedSettings.lightDirection.y;
-			sceneSettings.lightDirection[2] = loadedSettings.lightDirection.z;
-			sceneSettings.lightColor[0] = loadedSettings.lightColor.x;
-			sceneSettings.lightColor[1] = loadedSettings.lightColor.y;
-			sceneSettings.lightColor[2] = loadedSettings.lightColor.z;
-			sceneSettings.lightIntensity = loadedSettings.lightIntensity;
-			sceneSettings.ambientIntensity = loadedSettings.ambientIntensity;
-			sceneSettings.iblIntensity = loadedSettings.iblIntensity;
-			sceneSettings.enableShadows = loadedSettings.enableShadows;
-			sceneSettings.shadowBias = loadedSettings.shadowBias;
-			sceneSettings.shadowDistance = loadedSettings.shadowDistance;
-			sceneSettings.enableSkybox = loadedSettings.enableSkybox;
-			sceneSettings.useNormalMap = loadedSettings.useNormalMap;
-			sceneSettings.clearColor[0] = loadedSettings.clearColor.x;
-			sceneSettings.clearColor[1] = loadedSettings.clearColor.y;
-			sceneSettings.clearColor[2] = loadedSettings.clearColor.z;
-			sceneSettings.clearColor[3] = loadedSettings.clearColor.w;
-			playerController.GetSettings().gravity = loadedSettings.gravity;
-			playerController.GetSettings().eyeHeight = loadedSettings.eyeHeight;
-			interactionSettings.interactDistance = loadedSettings.interactDistance;
-			interactionSettings.impulseStrength = loadedSettings.impulseStrength;
-			audioEngine.SetMasterVolume(loadedSettings.masterVolume);
-			audioEngine.SetMuted(loadedSettings.mute);
-			physicsSettings.simulatePhysics = loadedSettings.simulatePhysics;
-			if (!playerController.SetPosition(loadedSettings.playerSpawn))
-			{
-				LOG_ERROR("Failed to place the player at the default scene spawn.");
-				return false;
-			}
-			playerController.SyncCamera(camera);
-			playerHealth.Reset();
-			return true;
-		};
+				sceneSettings.lightDirection[0] = loadedSettings.lightDirection.x;
+				sceneSettings.lightDirection[1] = loadedSettings.lightDirection.y;
+				sceneSettings.lightDirection[2] = loadedSettings.lightDirection.z;
+				sceneSettings.lightColor[0] = loadedSettings.lightColor.x;
+				sceneSettings.lightColor[1] = loadedSettings.lightColor.y;
+				sceneSettings.lightColor[2] = loadedSettings.lightColor.z;
+				sceneSettings.lightIntensity = loadedSettings.lightIntensity;
+				sceneSettings.ambientIntensity = loadedSettings.ambientIntensity;
+				sceneSettings.iblIntensity = loadedSettings.iblIntensity;
+				sceneSettings.enableShadows = loadedSettings.enableShadows;
+				sceneSettings.shadowBias = loadedSettings.shadowBias;
+				sceneSettings.shadowDistance = loadedSettings.shadowDistance;
+				sceneSettings.enableSkybox = loadedSettings.enableSkybox;
+				sceneSettings.useNormalMap = loadedSettings.useNormalMap;
+				sceneSettings.clearColor[0] = loadedSettings.clearColor.x;
+				sceneSettings.clearColor[1] = loadedSettings.clearColor.y;
+				sceneSettings.clearColor[2] = loadedSettings.clearColor.z;
+				sceneSettings.clearColor[3] = loadedSettings.clearColor.w;
+				playerController.GetSettings().gravity = loadedSettings.gravity;
+				playerController.GetSettings().eyeHeight = loadedSettings.eyeHeight;
+				interactionSettings.interactDistance = loadedSettings.interactDistance;
+				interactionSettings.impulseStrength = loadedSettings.impulseStrength;
+				audioEngine.SetMasterVolume(loadedSettings.masterVolume);
+				audioEngine.SetMuted(loadedSettings.mute);
+				physicsSettings.simulatePhysics = loadedSettings.simulatePhysics;
+				currentScenePath = path;
+				currentPlayerSpawn = loadedSettings.playerSpawn;
+				DebugUI::SetActiveSceneName(currentScenePath);
+				if (!playerController.SetPosition(currentPlayerSpawn))
+				{
+					LOG_ERROR("Failed to place the player at spawn for scene '{}'.", path);
+					return false;
+				}
+				playerController.SyncCamera(camera);
+				playerHealth.Reset();
+				return true;
+			};
 
 		const auto applyGameStateTransition = [&](GameState previousState)
-		{
-			switch (currentGameState)
 			{
-			case GameState::MainMenu:
-				cursorLocked = false;
-				input.SetCursorLocked(false, window.GetHWND());
-				if (DebugUI::IsConsoleOpen())
+				switch (currentGameState)
 				{
-					DebugUI::ToggleConsole();
-				}
-				consoleRestoreCursorLock = false;
-				if (controlMode == ControlMode::FPS)
-				{
-					DebugUI::ExitFpsMode(camera, playerController, controlMode);
-				}
-				break;
-			case GameState::Playing:
-				if (previousState == GameState::MainMenu)
-				{
-					if (!loadFirstLevel())
+				case GameState::MainMenu:
+					cursorLocked = false;
+					input.SetCursorLocked(false, window.GetHWND());
+					if (DebugUI::IsConsoleOpen())
 					{
-						currentGameState = GameState::MainMenu;
-						cursorLocked = false;
-						input.SetCursorLocked(false, window.GetHWND());
-						return;
+						DebugUI::ToggleConsole();
 					}
-					if (!DebugUI::EnterFpsMode(camera, playerController, controlMode))
+					consoleRestoreCursorLock = false;
+					if (controlMode == ControlMode::FPS)
 					{
-						currentGameState = GameState::MainMenu;
-						cursorLocked = false;
-						input.SetCursorLocked(false, window.GetHWND());
-						return;
+						DebugUI::ExitFpsMode(camera, playerController, controlMode);
 					}
+					break;
+				case GameState::Playing:
+					if (previousState == GameState::MainMenu)
+					{
+						if (!loadSceneFromPath("Assets/Scenes/default_scene.json"))
+						{
+							currentGameState = GameState::MainMenu;
+							cursorLocked = false;
+							input.SetCursorLocked(false, window.GetHWND());
+							return;
+						}
+						if (!DebugUI::EnterFpsMode(camera, playerController, controlMode))
+						{
+							currentGameState = GameState::MainMenu;
+							cursorLocked = false;
+							input.SetCursorLocked(false, window.GetHWND());
+							return;
+						}
+					}
+					cursorLocked = true;
+					input.SetCursorLocked(true, window.GetHWND());
+					break;
+				case GameState::Editor:
+					if (controlMode == ControlMode::FPS)
+					{
+						DebugUI::ExitFpsMode(camera, playerController, controlMode);
+					}
+					cursorLocked = false;
+					input.SetCursorLocked(false, window.GetHWND());
+					break;
+				case GameState::Paused:
+					cursorLocked = false;
+					input.SetCursorLocked(false, window.GetHWND());
+					break;
 				}
-				cursorLocked = true;
-				input.SetCursorLocked(true, window.GetHWND());
-				break;
-			case GameState::Editor:
-				if (controlMode == ControlMode::FPS)
-				{
-					DebugUI::ExitFpsMode(camera, playerController, controlMode);
-				}
-				cursorLocked = false;
-				input.SetCursorLocked(false, window.GetHWND());
-				break;
-			case GameState::Paused:
-				cursorLocked = false;
-				input.SetCursorLocked(false, window.GetHWND());
-				break;
-			}
-			LOG_INFO("Game state changed to {}.", currentGameState == GameState::MainMenu ? "MainMenu"
-				: currentGameState == GameState::Playing ? "Playing"
-				: currentGameState == GameState::Editor ? "Editor" : "Paused");
-		};
+				LOG_INFO("Game state changed to {}.", currentGameState == GameState::MainMenu ? "MainMenu"
+					: currentGameState == GameState::Playing ? "Playing"
+					: currentGameState == GameState::Editor ? "Editor" : "Paused");
+			};
 
 		const auto drawWithMaterial = [&](const Mesh& mesh)
-		{
-			const DirectX::XMFLOAT3& cameraPosition = camera.GetPosition();
-			MaterialLightingBuffer material{};
-			material.lightDirection = { sceneSettings.lightDirection[0], sceneSettings.lightDirection[1], sceneSettings.lightDirection[2] };
-			material.lightIntensity = sceneSettings.lightIntensity;
-			material.lightColor = { sceneSettings.lightColor[0], sceneSettings.lightColor[1], sceneSettings.lightColor[2] };
-			material.ambientIntensity = sceneSettings.ambientIntensity;
-			material.cameraPosition = cameraPosition;
-			material.baseColorFactor = mesh.GetBaseColorFactor();
-			material.metallicFactor = mesh.GetMetallicFactor();
-			material.roughnessFactor = mesh.GetRoughnessFactor();
-			material.useNormalMap = sceneSettings.useNormalMap ? 1.0f : 0.0f;
-			material.iblIntensity = sceneSettings.iblIntensity;
-			material.shadowBias = sceneSettings.shadowBias;
-			material.enableShadows = sceneSettings.enableShadows ? 1.0f : 0.0f;
-			context->UpdateSubresource(materialBuffer.Get(), 0, nullptr, &material, 0, 0);
-			mesh.Draw(context);
-		};
+			{
+				const DirectX::XMFLOAT3& cameraPosition = camera.GetPosition();
+				MaterialLightingBuffer material{};
+				material.lightDirection = { sceneSettings.lightDirection[0], sceneSettings.lightDirection[1], sceneSettings.lightDirection[2] };
+				material.lightIntensity = sceneSettings.lightIntensity;
+				material.lightColor = { sceneSettings.lightColor[0], sceneSettings.lightColor[1], sceneSettings.lightColor[2] };
+				material.ambientIntensity = sceneSettings.ambientIntensity;
+				material.cameraPosition = cameraPosition;
+				material.baseColorFactor = mesh.GetBaseColorFactor();
+				material.metallicFactor = mesh.GetMetallicFactor();
+				material.roughnessFactor = mesh.GetRoughnessFactor();
+				material.useNormalMap = sceneSettings.useNormalMap ? 1.0f : 0.0f;
+				material.iblIntensity = sceneSettings.iblIntensity;
+				material.shadowBias = sceneSettings.shadowBias;
+				material.enableShadows = sceneSettings.enableShadows ? 1.0f : 0.0f;
+				context->UpdateSubresource(materialBuffer.Get(), 0, nullptr, &material, 0, 0);
+				mesh.Draw(context);
+			};
 
 		TransformBuffer transforms{};
 		std::string targetName;
@@ -618,32 +603,40 @@ int main()
 		const auto updateTransforms = [&](const DirectX::XMMATRIX& objectWorld,
 			const DirectX::XMMATRIX& viewProjection,
 			const DirectX::XMMATRIX& lightViewProjection)
-		{
-			DirectX::XMStoreFloat4x4(
-				&transforms.worldViewProjection,
-				DirectX::XMMatrixTranspose(objectWorld * viewProjection));
-			DirectX::XMStoreFloat4x4(&transforms.world, DirectX::XMMatrixTranspose(objectWorld));
-			DirectX::XMStoreFloat4x4(
-				&transforms.lightWorldViewProj,
-				DirectX::XMMatrixTranspose(objectWorld * lightViewProjection));
-			if (!IsFinite(transforms.worldViewProjection) || !IsFinite(transforms.world)
-				|| !IsFinite(transforms.lightWorldViewProj))
 			{
-				throw std::runtime_error("Refusing to upload non-finite camera or shadow transform matrices.");
-			}
-			context->UpdateSubresource(transformBuffer.Get(), 0, nullptr, &transforms, 0, 0);
-		};
+				DirectX::XMStoreFloat4x4(
+					&transforms.worldViewProjection,
+					DirectX::XMMatrixTranspose(objectWorld * viewProjection));
+				DirectX::XMStoreFloat4x4(&transforms.world, DirectX::XMMatrixTranspose(objectWorld));
+				DirectX::XMStoreFloat4x4(
+					&transforms.lightWorldViewProj,
+					DirectX::XMMatrixTranspose(objectWorld * lightViewProjection));
+				if (!IsFinite(transforms.worldViewProjection) || !IsFinite(transforms.world)
+					|| !IsFinite(transforms.lightWorldViewProj))
+				{
+					throw std::runtime_error("Refusing to upload non-finite camera or shadow transform matrices.");
+				}
+				context->UpdateSubresource(transformBuffer.Get(), 0, nullptr, &transforms, 0, 0);
+			};
 
 		while (window.ProcessMessages())
 		{
 			time.Update();
 			shotCooldown = std::max(0.0f, shotCooldown - time.GetDeltaTime());
+			titleUpdateTimer += time.GetDeltaTime();
 
 			const std::uint32_t width = window.GetWidth();
 			const std::uint32_t height = window.GetHeight();
-			wchar_t title[64]{};
-			swprintf(title, 64, L"lifeless | FPS: %.0f", time.GetFPS());
-			SetWindowTextW(window.GetHWND(), title);
+			if (titleUpdateTimer >= 0.25f)
+			{
+				titleUpdateTimer = 0.0f;
+				const std::string activeLevel = DebugUI::GetActiveSceneName();
+				const std::string levelLabel = activeLevel.empty() ? "Unsaved" : activeLevel;
+				const std::wstring wLevelLabel(levelLabel.begin(), levelLabel.end());
+				wchar_t title[128]{};
+				swprintf(title, 128, L"lifeless | %s | FPS: %.0f", wLevelLabel.c_str(), time.GetFPS());
+				SetWindowTextW(window.GetHWND(), title);
+			}
 
 			if (width == 0 || height == 0)
 			{
@@ -850,18 +843,17 @@ int main()
 			}
 			if (currentGameState == GameState::Playing && playerHealth.IsDead())
 			{
-				if (!playerController.SetPosition({ 0.0f, 1.0f, 5.0f }))
+				if (!loadSceneFromPath(currentScenePath))
 				{
-					throw std::runtime_error("Player respawn failed because the physics character could not be repositioned.");
+					if (!playerController.SetPosition(currentPlayerSpawn))
+					{
+						throw std::runtime_error("Player respawn failed because the physics character could not be repositioned.");
+					}
+					playerController.SyncCamera(camera);
+					playerHealth.Reset();
 				}
-				playerController.SyncCamera(camera);
-
-				restoreInitialEntityTransform("King_Center", centerTransform);
-				restoreInitialEntityTransform("King_Left", leftTransform);
-				restoreInitialEntityTransform("King_Right", rightTransform);
 				enemy.ResetToSpawn(scene);
-				playerHealth.Reset();
-				LOG_WARN("Player died and the level was reset.");
+				LOG_WARN("Player died and the level '{}' was reset.", currentScenePath);
 			}
 
 			if (!deferredLevelLoad.empty())
@@ -872,57 +864,7 @@ int main()
 					levelFile.replace_extension(".json");
 				}
 				const std::string levelPath = (std::filesystem::path("Assets/Scenes") / levelFile).string();
-				SceneSerializer::SceneSettings loadedSettings;
-				loadedSettings.playerSpawn = playerController.GetPosition();
-				loadedSettings.lightDirection = { sceneSettings.lightDirection[0], sceneSettings.lightDirection[1], sceneSettings.lightDirection[2] };
-				loadedSettings.lightColor = { sceneSettings.lightColor[0], sceneSettings.lightColor[1], sceneSettings.lightColor[2] };
-				loadedSettings.lightIntensity = sceneSettings.lightIntensity;
-				loadedSettings.ambientIntensity = sceneSettings.ambientIntensity;
-				loadedSettings.iblIntensity = sceneSettings.iblIntensity;
-				loadedSettings.enableShadows = sceneSettings.enableShadows;
-				loadedSettings.shadowBias = sceneSettings.shadowBias;
-				loadedSettings.shadowDistance = sceneSettings.shadowDistance;
-				loadedSettings.enableSkybox = sceneSettings.enableSkybox;
-				loadedSettings.useNormalMap = sceneSettings.useNormalMap;
-				loadedSettings.gravity = playerController.GetSettings().gravity;
-				loadedSettings.eyeHeight = playerController.GetSettings().eyeHeight;
-				loadedSettings.interactDistance = interactionSettings.interactDistance;
-				loadedSettings.impulseStrength = interactionSettings.impulseStrength;
-				loadedSettings.masterVolume = audioEngine.GetMasterVolume();
-				loadedSettings.mute = audioEngine.IsMuted();
-				loadedSettings.simulatePhysics = physicsSettings.simulatePhysics;
-				loadedSettings.clearColor = { sceneSettings.clearColor[0], sceneSettings.clearColor[1], sceneSettings.clearColor[2], sceneSettings.clearColor[3] };
-				if (SceneSerializer::LoadScene(scene, physicsWorld, levelPath, loadedSettings))
-				{
-					sceneSettings.lightDirection[0] = loadedSettings.lightDirection.x;
-					sceneSettings.lightDirection[1] = loadedSettings.lightDirection.y;
-					sceneSettings.lightDirection[2] = loadedSettings.lightDirection.z;
-					sceneSettings.lightColor[0] = loadedSettings.lightColor.x;
-					sceneSettings.lightColor[1] = loadedSettings.lightColor.y;
-					sceneSettings.lightColor[2] = loadedSettings.lightColor.z;
-					sceneSettings.lightIntensity = loadedSettings.lightIntensity;
-					sceneSettings.ambientIntensity = loadedSettings.ambientIntensity;
-					sceneSettings.iblIntensity = loadedSettings.iblIntensity;
-					sceneSettings.enableShadows = loadedSettings.enableShadows;
-					sceneSettings.shadowBias = loadedSettings.shadowBias;
-					sceneSettings.shadowDistance = loadedSettings.shadowDistance;
-					sceneSettings.enableSkybox = loadedSettings.enableSkybox;
-					sceneSettings.useNormalMap = loadedSettings.useNormalMap;
-					sceneSettings.clearColor[0] = loadedSettings.clearColor.x;
-					sceneSettings.clearColor[1] = loadedSettings.clearColor.y;
-					sceneSettings.clearColor[2] = loadedSettings.clearColor.z;
-					sceneSettings.clearColor[3] = loadedSettings.clearColor.w;
-					playerController.GetSettings().gravity = loadedSettings.gravity;
-					playerController.GetSettings().eyeHeight = loadedSettings.eyeHeight;
-					interactionSettings.interactDistance = loadedSettings.interactDistance;
-					interactionSettings.impulseStrength = loadedSettings.impulseStrength;
-					audioEngine.SetMasterVolume(loadedSettings.masterVolume);
-					audioEngine.SetMuted(loadedSettings.mute);
-					physicsSettings.simulatePhysics = loadedSettings.simulatePhysics;
-					playerController.SetPosition(loadedSettings.playerSpawn);
-					playerController.SyncCamera(camera);
-					playerHealth.Reset();
-				}
+				loadSceneFromPath(levelPath);
 			}
 
 			RaycastHit targetHit;
@@ -984,7 +926,7 @@ int main()
 				DirectX::XMStoreFloat3(&impulse, DirectX::XMVectorScale(impulseDirection, interactionSettings.impulseStrength));
 				if (physicsWorld.AddImpulse(targetedEntity->physicsBodyId, impulse))
 				{
-					audioEngine.PlayOneShot("Assets/Audio/hit.wav", 0.8f);
+					audioEngine.PlayOneShot("Assets/Audio/test.wav", 0.8f);
 					LOG_DEBUG("Applied impulse to {}", targetedEntity->name);
 				}
 			}
@@ -1120,12 +1062,12 @@ int main()
 			}
 			if (sceneSettings.enableSkybox)
 			{
-				const DirectX::XMFLOAT3 lightDirection{
+				const DirectX::XMFLOAT3 skyLightDirection{
 					sceneSettings.lightDirection[0],
 					sceneSettings.lightDirection[1],
 					sceneSettings.lightDirection[2]
 				};
-				skybox.Render(context, camera, lightDirection);
+				skybox.Render(context, camera, skyLightDirection);
 			}
 			debugRenderer.Clear();
 			if (showColliders && currentGameState == GameState::Editor && controlMode != ControlMode::FPS)
@@ -1149,7 +1091,7 @@ int main()
 						colliderHalfExtents = {
 							entity.triggerSize.x * std::abs(entity.transform.scale.x) * 0.5f,
 							entity.triggerSize.y * std::abs(entity.transform.scale.y) * 0.5f,
-							entity.triggerSize.z * std::abs(entity.transform.scale.z) * 0.5f};
+							entity.triggerSize.z * std::abs(entity.transform.scale.z) * 0.5f };
 						color = { 1.0f, 0.1f, 0.8f, 1.0f };
 					}
 					else
@@ -1179,9 +1121,7 @@ int main()
 						entity.transform.rotation,
 						color);
 				}
-				graphics.BindMainRenderTargets();
 				debugRenderer.Render(context, viewProjection, true);
-				graphics.BindMainRenderTargets();
 				if (!loggedColliderLineCount)
 				{
 					LOG_INFO("Debug collider renderer submitted {} lines this frame.", debugRenderer.GetLineCount());

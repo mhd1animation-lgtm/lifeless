@@ -1,116 +1,278 @@
 {
+    "audio": {
+        "masterVolume": 1.0,
+        "mute": false
+    },
     "entities": [
         {
             "castShadows": true,
+            "colliderHalfExtents": [
+                1.0191946029663086,
+                2.3141837120056152,
+                1.0166347026824951
+            ],
+            "colliderOffset": [
+                0.0,
+                2.3141837120056152,
+                0.0
+            ],
+            "damage": 10.0,
+            "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
+            "isStatic": false,
             "modelPath": "Assets\\test_model.glb",
+            "moveSpeed": 2.0,
             "name": "King_Center",
-            "physics": {
-                "colliderHalfExtents": [
-                    1.0191946029663086,
-                    2.3141837120056152,
-                    1.0166347026824951
-                ],
-                "colliderOffset": [
-                    0.0,
-                    2.3141837120056152,
-                    0.0
-                ],
-                "hasPhysics": true,
-                "isStatic": false
-            },
-            "transform": {
-                "position": [
-                    -4.7079644203186035,
-                    -1.0251998901367188e-05,
-                    20.478607177734375
-                ],
-                "rotation": [
-                    0.0005616142880171537,
-                    -67.78823852539063,
-                    1.4497715710604098e-05
-                ],
-                "scale": [
-                    1.0,
-                    1.0,
-                    1.0
-                ]
-            },
+            "position": [
+                -4.707947254180908,
+                -1.0013580322265625e-05,
+                20.47856903076172
+            ],
+            "rotation": [
+                0.0005421070964075625,
+                -67.78824615478516,
+                1.2994513781450223e-05
+            ],
+            "scale": [
+                1.0,
+                1.0,
+                1.0
+            ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "DynamicProp",
             "visible": true
         },
         {
             "castShadows": true,
+            "colliderHalfExtents": [
+                1.0191946029663086,
+                2.3141837120056152,
+                1.0166347026824951
+            ],
+            "colliderOffset": [
+                0.0,
+                2.3141837120056152,
+                0.0
+            ],
+            "damage": 10.0,
+            "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
+            "isStatic": false,
             "modelPath": "Assets\\test_model.glb",
+            "moveSpeed": 2.0,
             "name": "King_Left",
-            "physics": {
-                "colliderHalfExtents": [
-                    1.0191946029663086,
-                    2.3141837120056152,
-                    1.0166347026824951
-                ],
-                "colliderOffset": [
-                    0.0,
-                    2.3141837120056152,
-                    0.0
-                ],
-                "hasPhysics": true,
-                "isStatic": false
-            },
-            "transform": {
-                "position": [
-                    -2.76955509185791,
-                    -4.76837158203125e-06,
-                    1.4820199012756348
-                ],
-                "rotation": [
-                    -0.00021482212468981743,
-                    -9.632527351379395,
-                    5.656583743984811e-05
-                ],
-                "scale": [
-                    1.0,
-                    1.0,
-                    1.0
-                ]
-            },
+            "position": [
+                -13.863649368286133,
+                -7.152557373046875e-07,
+                -0.2734026610851288
+            ],
+            "rotation": [
+                -2.4640074116177857e-05,
+                10.364900588989258,
+                -3.185202513122931e-05
+            ],
+            "scale": [
+                1.0,
+                1.0,
+                1.0
+            ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "DynamicProp",
             "visible": true
         },
         {
             "castShadows": true,
+            "colliderHalfExtents": [
+                0.9172751307487488,
+                2.0827653408050537,
+                0.9149712324142456
+            ],
+            "colliderOffset": [
+                0.0,
+                2.0827653408050537,
+                0.0
+            ],
+            "damage": 10.0,
+            "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
+            "isStatic": false,
             "modelPath": "Assets\\test_model.glb",
+            "moveSpeed": 2.0,
             "name": "King_Right",
-            "physics": {
-                "colliderHalfExtents": [
-                    0.9172751307487488,
-                    2.0827653408050537,
-                    0.9149712324142456
-                ],
-                "colliderOffset": [
-                    0.0,
-                    2.0827653408050537,
-                    0.0
-                ],
-                "hasPhysics": true,
-                "isStatic": false
-            },
-            "transform": {
-                "position": [
-                    3.5825767517089844,
-                    -0.01900935173034668,
-                    1.188063383102417
-                ],
-                "rotation": [
-                    -0.024545975029468536,
-                    30.97887420654297,
-                    -0.00014926656149327755
-                ],
-                "scale": [
-                    0.8999999761581421,
-                    0.8999999761581421,
-                    0.8999999761581421
-                ]
-            },
+            "position": [
+                12.928725242614746,
+                -4.76837158203125e-07,
+                16.07758140563965
+            ],
+            "rotation": [
+                4.726868792204186e-05,
+                38.68302536010742,
+                1.7730229956214316e-05
+            ],
+            "scale": [
+                0.8999999761581421,
+                0.8999999761581421,
+                0.8999999761581421
+            ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "DynamicProp",
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "colliderHalfExtents": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "colliderOffset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "damage": 10.0,
+            "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
+            "isStatic": false,
+            "modelPath": "primitive:cube",
+            "moveSpeed": 2.0,
+            "name": "Enemy 4",
+            "position": [
+                -0.9108948111534119,
+                0.4999927878379822,
+                20.520004272460938
+            ],
+            "rotation": [
+                -9.542445695842616e-07,
+                -0.004903420805931091,
+                -0.0008258095476776361
+            ],
+            "scale": [
+                1.0,
+                1.0,
+                1.0
+            ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "Enemy",
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "colliderHalfExtents": [
+                1.0191946029663086,
+                2.3141837120056152,
+                1.0166347026824951
+            ],
+            "colliderOffset": [
+                0.0,
+                2.3141837120056152,
+                0.0
+            ],
+            "damage": 10.0,
+            "hasPhysics": false,
+            "hasVisual": true,
+            "health": 100.0,
+            "isStatic": false,
+            "modelPath": "Assets\\test_model.glb",
+            "moveSpeed": 2.0,
+            "name": "King_Center Copy",
+            "position": [
+                -4.707947254180908,
+                4.199999809265137,
+                20.47856903076172
+            ],
+            "rotation": [
+                0.0005421070964075625,
+                -67.78824615478516,
+                1.2994513781450223e-05
+            ],
+            "scale": [
+                1.0,
+                1.0,
+                1.0
+            ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "DynamicProp",
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "colliderHalfExtents": [
+                1.0191946029663086,
+                2.3141837120056152,
+                1.0166347026824951
+            ],
+            "colliderOffset": [
+                0.0,
+                2.3141837120056152,
+                0.0
+            ],
+            "damage": 10.0,
+            "hasPhysics": false,
+            "hasVisual": true,
+            "health": 100.0,
+            "isStatic": false,
+            "modelPath": "Assets\\test_model.glb",
+            "moveSpeed": 2.0,
+            "name": "King_Center Copy Copy",
+            "position": [
+                -3.009999990463257,
+                4.199999809265137,
+                20.47856903076172
+            ],
+            "rotation": [
+                0.0005421070964075625,
+                -67.78824615478516,
+                1.2994513781450223e-05
+            ],
+            "scale": [
+                1.0,
+                1.0,
+                1.0
+            ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "DynamicProp",
             "visible": true
         }
+    ],
+    "lightDirection": [
+        -0.4000000059604645,
+        0.800000011920929,
+        -0.5
     ],
     "lighting": {
         "ambientIntensity": 0.15000000596046448,
@@ -129,14 +291,33 @@
         ],
         "lightIntensity": 4.0,
         "shadowBias": 0.0020000000949949026,
-        "shadowDistance": 30.0
+        "shadowDistance": 30.0,
+        "useNormalMap": true
     },
     "player": {
-        "position": [
-            -1.3551898002624512,
-            9.872019290924072e-08,
-            -7.224981307983398
+        "eyeHeight": 1.649999976158142,
+        "gravity": -18.0,
+        "impulseStrength": 10.0,
+        "interactDistance": 15.0,
+        "playerSpawn": [
+            -2.3085877895355225,
+            7.450580596923828e-09,
+            -1.3327041864395142
         ]
     },
-    "version": 1
+    "playerSpawn": [
+        -2.3085877895355225,
+        7.450580596923828e-09,
+        -1.3327041864395142
+    ],
+    "simulation": {
+        "clearColor": [
+            0.05999999865889549,
+            0.11999999731779099,
+            0.18000000715255737,
+            1.0
+        ],
+        "simulatePhysics": true
+    },
+    "version": 3
 }

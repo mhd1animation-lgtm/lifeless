@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 class AudioEngine;
 class Camera;
@@ -58,6 +59,8 @@ namespace DebugUI
 	bool IsConsoleOpen() noexcept;
 	bool EnterFpsMode(Camera& camera, PlayerController& playerController, ControlMode& controlMode);
 	bool ExitFpsMode(Camera& camera, PlayerController& playerController, ControlMode& controlMode);
+	void SetActiveSceneName(const std::string& scenePath);
+	std::string GetActiveSceneName();
 	void BeginFrame(
 		GameState& currentGameState,
 		AudioEngine& audioEngine,

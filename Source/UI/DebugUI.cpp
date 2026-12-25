@@ -643,6 +643,23 @@ namespace DebugUI
 		return g_consoleOpen;
 	}
 
+	void SetActiveSceneName(const std::string& scenePath)
+	{
+		if (scenePath.empty())
+		{
+			g_activeSceneName.clear();
+			return;
+		}
+		g_activeSceneName = std::filesystem::path(scenePath).filename().string();
+		std::snprintf(g_sceneName, sizeof(g_sceneName), "%s", g_activeSceneName.c_str());
+	}
+
+	std::string GetActiveSceneName()
+	{
+		return g_activeSceneName;
+	}
+
+
 	void BeginFrame(
 		GameState& currentGameState,
 		AudioEngine& audioEngine,
@@ -741,7 +758,11 @@ namespace DebugUI
 
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 3.0f));
 		beginPanel("##EditorToolbar", origin, ImVec2(viewportSize.x, toolbarHeight));
+
 		ImGui::TextColored(ImVec4(0.40f, 0.78f, 0.82f, 1.0f), "lifeless Engine");
+		ImGui::SameLine(0.0f, 8.0f);
+		ImGui::TextDisabled("| %s", g_activeSceneName.empty() ? "Unsaved" : g_activeSceneName.c_str());
+
 		ImGui::SameLine(0.0f, 18.0f);
 		const bool freeFlyButtonActive = controlMode == ControlMode::FreeFly;
 		if (freeFlyButtonActive)
