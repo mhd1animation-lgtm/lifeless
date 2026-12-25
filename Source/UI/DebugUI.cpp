@@ -1,6 +1,7 @@
 #include "DebugUI.h"
 
 #include "../Audio/AudioEngine.h"
+#include "../Core/Console.h"
 #include "../Core/Logger.h"
 #include "../Core/Window.h"
 #include "../Player/PlayerController.h"
@@ -38,6 +39,61 @@ namespace
 	bool g_autoScrollLogs = true;
 	char g_entitySearch[128]{};
 	char g_logSearch[256]{};
+	char g_commandInput[256]{};
+	int g_commandHistoryPosition = -1;
+	std::string g_commandHistoryDraft;
+	bool g_commandInputFocusRequested = false;
+	bool g_builtInCommandsRegistered = false;
+
+	int CommandHistoryCallback(ImGuiInputTextCallbackData* data)
+	{
+		const std::vector<std::string>& history = Console::GetHistory();
+		if (history.empty())
+		{
+			return 0;
+		}
+
+		if (data->EventKey == ImGuiKey_UpArrow)
+		{
+			if (g_commandHistoryPosition < 0)
+			{
+				g_commandHistoryDraft = data->Buf;
+				g_commandHistoryPosition = static_cast<int>(history.size()) - 1;
+			}
+			else if (g_commandHistoryPosition > 0)
+			{
+				--g_commandHistoryPosition;
+			}
+		}
+		else if (data->EventKey == ImGuiKey_DownArrow && g_commandHistoryPosition >= 0)
+		{
+			++g_commandHistoryPosition;
+			if (g_commandHistoryPosition >= static_cast<int>(history.size()))
+			{
+				g_commandHistoryPosition = -1;
+			}
+		}
+
+		const std::string& value = g_commandHistoryPosition < 0
+			? g_commandHistoryDraft
+			: history[static_cast<std::size_t>(g_commandHistoryPosition)];
+		data->DeleteChars(0, data->BufTextLen);
+		data->InsertChars(0, value.c_str());
+		return 0;
+	}
+
+	void RunConsoleCommand()
+	{
+		const std::string commandLine = g_commandInput;
+		if (Console::Execute(commandLine))
+		{
+			LOG_DEBUG("> {}", commandLine);
+		}
+		g_commandInput[0] = '\0';
+		g_commandHistoryPosition = -1;
+		g_commandHistoryDraft.clear();
+		g_commandInputFocusRequested = true;
+	}
 
 	bool SetControlMode(Camera& camera, PlayerController& playerController, ControlMode& controlMode, ControlMode requestedMode)
 	{
@@ -232,6 +288,24 @@ namespace DebugUI
 		{
 			throw std::logic_error("DebugUI must be initialized before beginning a frame.");
 		}
+		if (!g_builtInCommandsRegistered)
+		{
+			Console::RegisterBuiltInCommands(
+				audioEngine,
+				scene,
+				physicsWorld,
+				playerController,
+				sceneSettings,
+				[&camera, &playerController, &controlMode](ControlMode requestedMode)
+				{
+					return SetControlMode(camera, playerController, controlMode, requestedMode);
+				},
+				[&scene, &physicsWorld]
+				{
+					ResetDynamicEntities(scene, physicsWorld);
+				});
+			g_builtInCommandsRegistered = true;
+		}
 
 		ImGui_ImplDX11_NewFrame();
 		ImGui_ImplWin32_NewFrame();
@@ -349,7 +423,7 @@ namespace DebugUI
 		ImGui::SameLine();
 		ImGui::Checkbox("Auto-scroll", &g_autoScrollLogs);
 
-		if (ImGui::BeginChild("LogEntries", ImVec2(0.0f, 0.0f), true))
+		if (ImGui::BeginChild("LogEntries", ImVec2(0.0f, -36.0f), true))
 		{
 			const bool wasAtBottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
 			bool hasVisibleEntries = false;
@@ -408,6 +482,28 @@ namespace DebugUI
 			}
 		}
 		ImGui::EndChild();
+		if (g_commandInputFocusRequested)
+		{
+			ImGui::SetKeyboardFocusHere();
+			g_commandInputFocusRequested = false;
+		}
+		ImGui::SetNextItemWidth(-70.0f);
+		const bool commandSubmitted = ImGui::InputTextWithHint(
+			"##CommandInput",
+			"Enter a command...",
+			g_commandInput,
+			sizeof(g_commandInput),
+			ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory,
+			CommandHistoryCallback);
+		if (commandSubmitted)
+		{
+			RunConsoleCommand();
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Run"))
+		{
+			RunConsoleCommand();
+		}
 		ImGui::End();
 
 		std::vector<Entity>& entities = scene.GetEntities();

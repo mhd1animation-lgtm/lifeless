@@ -98,6 +98,7 @@
     <ClInclude Include="Source\Assets\ModelLoader.h" />
     <ClInclude Include="Source\Assets\TextureLoader.h" />
     <ClInclude Include="Source\Audio\AudioEngine.h" />
+    <ClInclude Include="Source\Core\Console.h" />
     <ClInclude Include="Source\Core\Input.h" />
     <ClInclude Include="Source\Core\Logger.h" />
     <ClInclude Include="Source\Core\Time.h" />
@@ -120,6 +121,7 @@
     <ClCompile Include="Source\Assets\ModelLoader.cpp" />
     <ClCompile Include="Source\Assets\TextureLoader.cpp" />
     <ClCompile Include="Source\Audio\AudioEngine.cpp" />
+    <ClCompile Include="Source\Core\Console.cpp" />
     <ClCompile Include="Source\Core\Input.cpp" />
     <ClCompile Include="Source\Core\Logger.cpp" />
     <ClCompile Include="Source\Core\Time.cpp" />

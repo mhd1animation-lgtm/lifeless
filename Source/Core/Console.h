@@ -1,0 +1,42 @@
+#pragma once
+
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+class AudioEngine;
+class PhysicsWorld;
+class PlayerController;
+class Scene;
+enum class ControlMode;
+
+namespace DebugUI
+{
+	struct SceneSettings;
+}
+
+namespace Console
+{
+	using CommandCallback = std::function<void(const std::vector<std::string>& args)>;
+
+	struct Command final
+	{
+		CommandCallback callback;
+		std::string description;
+	};
+
+	void Register(std::string name, std::string description, CommandCallback callback);
+	bool Execute(const std::string& input);
+	const std::map<std::string, Command>& GetCommands() noexcept;
+	const std::vector<std::string>& GetHistory() noexcept;
+
+	void RegisterBuiltInCommands(
+		AudioEngine& audioEngine,
+		Scene& scene,
+		PhysicsWorld& physicsWorld,
+		PlayerController& playerController,
+		DebugUI::SceneSettings& sceneSettings,
+		std::function<bool(ControlMode)> switchControlMode,
+		std::function<void()> resetEntities);
+}

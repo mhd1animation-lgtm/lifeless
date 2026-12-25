@@ -478,7 +478,8 @@ int main()
 				normalTextureCount,
 				metallicRoughnessTextureCount);
 			const ImGuiIO& imguiIO = ImGui::GetIO();
-			const bool unlockRequested = input.IsKeyPressed(VK_ESCAPE) || input.IsKeyPressed(VK_TAB);
+			const bool unlockRequested = input.IsKeyPressed(VK_ESCAPE) || input.IsKeyPressed(VK_TAB)
+				|| (controlMode == ControlMode::FPS && imguiIO.WantCaptureKeyboard);
 			const bool mousePressed = input.IsKeyPressed(VK_LBUTTON) || input.IsKeyPressed(VK_RBUTTON);
 			bool justLocked = false;
 			if (unlockRequested)
