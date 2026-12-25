@@ -7,6 +7,7 @@
 #include "../Player/PlayerController.h"
 #include "../Renderer/Camera.h"
 #include "../Renderer/DX11Context.h"
+#include "../Game/Health.h"
 #include "../Scene/Scene.h"
 #include "../Scene/SceneSerializer.h"
 #include "../Physics/PhysicsWorld.h"
@@ -18,6 +19,9 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstdio>
+#include <cctype>
+#include <filesystem>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -38,6 +42,11 @@ namespace
 	bool g_showDebugLogs = true;
 	bool g_autoScrollLogs = true;
 	char g_entitySearch[128]{};
+	char g_sceneName[128] = "Level1.json";
+	char g_sceneStatus[128] = "No scene operation yet.";
+	std::vector<std::string> g_sceneFiles;
+	int g_selectedSceneIndex = -1;
+	std::string g_activeSceneName;
 	char g_logSearch[256]{};
 	char g_commandInput[256]{};
 	int g_commandHistoryPosition = -1;
@@ -47,6 +56,57 @@ namespace
 	bool g_consoleWindowFocusRequested = false;
 	float g_consoleAnim = 0.0f;
 	bool g_builtInCommandsRegistered = false;
+
+	void RefreshSceneList()
+	{
+		g_sceneFiles.clear();
+		const std::filesystem::path scenesDirectory("Assets/Scenes");
+		std::error_code error;
+		std::filesystem::create_directories(scenesDirectory, error);
+		if (error)
+		{
+			std::snprintf(g_sceneStatus, sizeof(g_sceneStatus), "Failed to access Scenes folder");
+			return;
+		}
+
+		for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(scenesDirectory, error))
+		{
+			if (!error && entry.is_regular_file(error) && entry.path().extension() == ".json")
+			{
+				g_sceneFiles.push_back(entry.path().filename().string());
+			}
+		}
+		std::sort(g_sceneFiles.begin(), g_sceneFiles.end(), [](const std::string& a, const std::string& b)
+		{
+			return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(), [](char left, char right)
+			{
+				return std::tolower(static_cast<unsigned char>(left)) < std::tolower(static_cast<unsigned char>(right));
+			});
+		});
+
+		if (g_selectedSceneIndex >= static_cast<int>(g_sceneFiles.size()))
+		{
+			g_selectedSceneIndex = g_sceneFiles.empty() ? -1 : 0;
+		}
+	}
+
+	std::string ResolveScenePath(const char* sceneName)
+	{
+		std::filesystem::path path(sceneName == nullptr ? "" : sceneName);
+		if (path.filename().empty())
+		{
+			path = "Level1.json";
+		}
+		if (path.extension() != ".json")
+		{
+			path.replace_extension(".json");
+		}
+		if (path.parent_path().empty())
+		{
+			path = std::filesystem::path("Assets/Scenes") / path.filename();
+		}
+		return path.lexically_normal().string();
+	}
 
 	int CommandHistoryCallback(ImGuiInputTextCallbackData* data)
 	{
@@ -449,6 +509,7 @@ namespace DebugUI
 			throw std::runtime_error("Failed to initialize the Dear ImGui DirectX 11 backend.");
 		}
 		g_dx11Initialized = true;
+		RefreshSceneList();
 	}
 
 	void Shutdown() noexcept
@@ -491,6 +552,7 @@ namespace DebugUI
 		PhysicsWorld& physicsWorld,
 		PhysicsSettings& physicsSettings,
 		PlayerController& playerController,
+		Health& playerHealth,
 		ControlMode& controlMode,
 		float fps,
 		float frameTimeMilliseconds,
@@ -517,6 +579,7 @@ namespace DebugUI
 				scene,
 				physicsWorld,
 				playerController,
+				playerHealth,
 				sceneSettings,
 				[&camera, &playerController, &controlMode](ControlMode requestedMode)
 				{
@@ -544,7 +607,7 @@ namespace DebugUI
 		const bool consoleOverlayVisible = g_consoleOpen || g_consoleAnim > 0.001f;
 		const float dockedConsoleHeight = consoleOverlayVisible ? 0.0f : consoleHeight;
 		const float leftWidth = std::min(220.0f, viewportSize.x * 0.24f);
-		const float rightWidth = std::min(300.0f, viewportSize.x * 0.30f);
+		const float rightWidth = std::clamp(viewportSize.x * 0.30f, 320.0f, 340.0f);
 		const float panelHeight = std::max(0.0f, viewportSize.y - toolbarHeight - dockedConsoleHeight);
 		const ImGuiWindowFlags panelFlags = ImGuiWindowFlags_NoTitleBar
 			| ImGuiWindowFlags_NoResize
@@ -605,16 +668,6 @@ namespace DebugUI
 		if (ImGui::Button("Drop / Reset Entities"))
 		{
 			ResetDynamicEntities(scene, physicsWorld);
-		}
-		ImGui::SameLine();
-		if (ImGui::Button("Save Scene"))
-		{
-			SceneSerializer::Save(scene, sceneSettings, playerController);
-		}
-		ImGui::SameLine();
-		if (ImGui::Button("Load Scene"))
-		{
-			SceneSerializer::Load(scene, physicsWorld, sceneSettings, playerController);
 		}
 		ImGui::SameLine();
 		const float badgeStart = ImGui::GetWindowWidth() - 330.0f;
@@ -688,6 +741,7 @@ namespace DebugUI
 		ImGui::End();
 
 		beginPanel("Inspector", ImVec2(origin.x + viewportSize.x - rightWidth, origin.y + toolbarHeight), ImVec2(rightWidth, panelHeight));
+		ImGui::PushItemWidth(-145.0f);
 		if (entities.empty())
 		{
 			ImGui::TextUnformatted("Inspector");
@@ -811,7 +865,9 @@ namespace DebugUI
 		if (ImGui::CollapsingHeader("Lighting & PBR", ImGuiTreeNodeFlags_DefaultOpen))
 		{
 			DrawVectorControl("Light direction", sceneSettings.lightDirection[0], sceneSettings.lightDirection[1], sceneSettings.lightDirection[2], 0.01f, "%.2f", -1.0f, 1.0f);
-			ImGui::ColorEdit3("Light color", sceneSettings.lightColor);
+			ImGui::TextUnformatted("Light color");
+			ImGui::SetNextItemWidth(-1.0f);
+			ImGui::ColorEdit3("##LightColor", sceneSettings.lightColor);
 			ImGui::SliderFloat("Light intensity", &sceneSettings.lightIntensity, 0.0f, 20.0f);
 			ImGui::SliderFloat("Ambient intensity", &sceneSettings.ambientIntensity, 0.0f, 2.0f);
 			ImGui::SliderFloat("IBL Intensity", &sceneSettings.iblIntensity, 0.0f, 2.0f);
@@ -822,6 +878,164 @@ namespace DebugUI
 			ImGui::Checkbox("Use Normal Map", &sceneSettings.useNormalMap);
 		}
 
+		if (ImGui::CollapsingHeader("Scene / Levels"))
+		{
+			const auto saveScene = [&](const char* sceneName)
+			{
+				const std::string filePath = ResolveScenePath(sceneName);
+				SceneSerializer::SceneSettings serializedSettings;
+				serializedSettings.lightDirection = { sceneSettings.lightDirection[0], sceneSettings.lightDirection[1], sceneSettings.lightDirection[2] };
+				serializedSettings.lightColor = { sceneSettings.lightColor[0], sceneSettings.lightColor[1], sceneSettings.lightColor[2] };
+				serializedSettings.lightIntensity = sceneSettings.lightIntensity;
+				serializedSettings.ambientIntensity = sceneSettings.ambientIntensity;
+				serializedSettings.iblIntensity = sceneSettings.iblIntensity;
+				serializedSettings.enableShadows = sceneSettings.enableShadows;
+				serializedSettings.shadowBias = sceneSettings.shadowBias;
+				serializedSettings.shadowDistance = sceneSettings.shadowDistance;
+				serializedSettings.enableSkybox = sceneSettings.enableSkybox;
+				serializedSettings.useNormalMap = sceneSettings.useNormalMap;
+				serializedSettings.playerSpawn = playerController.GetPosition();
+				serializedSettings.gravity = playerController.GetSettings().gravity;
+				serializedSettings.eyeHeight = playerController.GetSettings().eyeHeight;
+				serializedSettings.interactDistance = interactionSettings.interactDistance;
+				serializedSettings.impulseStrength = interactionSettings.impulseStrength;
+				serializedSettings.masterVolume = audioEngine.GetMasterVolume();
+				serializedSettings.mute = audioEngine.IsMuted();
+				serializedSettings.simulatePhysics = physicsSettings.simulatePhysics;
+				serializedSettings.clearColor = { sceneSettings.clearColor[0], sceneSettings.clearColor[1], sceneSettings.clearColor[2], sceneSettings.clearColor[3] };
+				if (SceneSerializer::SaveScene(scene, filePath, serializedSettings))
+				{
+					g_activeSceneName = std::filesystem::path(filePath).filename().string();
+					std::snprintf(g_sceneName, sizeof(g_sceneName), "%s", g_activeSceneName.c_str());
+					RefreshSceneList();
+					std::snprintf(g_sceneStatus, sizeof(g_sceneStatus), "Saved %s", g_activeSceneName.c_str());
+					return true;
+				}
+				std::snprintf(g_sceneStatus, sizeof(g_sceneStatus), "Failed to save");
+				return false;
+			};
+
+			const auto loadScene = [&](const std::string& filePath)
+			{
+				SceneSerializer::SceneSettings loadedSettings;
+				loadedSettings.lightDirection = { sceneSettings.lightDirection[0], sceneSettings.lightDirection[1], sceneSettings.lightDirection[2] };
+				loadedSettings.lightColor = { sceneSettings.lightColor[0], sceneSettings.lightColor[1], sceneSettings.lightColor[2] };
+				loadedSettings.lightIntensity = sceneSettings.lightIntensity;
+				loadedSettings.ambientIntensity = sceneSettings.ambientIntensity;
+				loadedSettings.iblIntensity = sceneSettings.iblIntensity;
+				loadedSettings.enableShadows = sceneSettings.enableShadows;
+				loadedSettings.shadowBias = sceneSettings.shadowBias;
+				loadedSettings.shadowDistance = sceneSettings.shadowDistance;
+				loadedSettings.enableSkybox = sceneSettings.enableSkybox;
+				loadedSettings.useNormalMap = sceneSettings.useNormalMap;
+				loadedSettings.playerSpawn = playerController.GetPosition();
+				loadedSettings.gravity = playerController.GetSettings().gravity;
+				loadedSettings.eyeHeight = playerController.GetSettings().eyeHeight;
+				loadedSettings.interactDistance = interactionSettings.interactDistance;
+				loadedSettings.impulseStrength = interactionSettings.impulseStrength;
+				loadedSettings.masterVolume = audioEngine.GetMasterVolume();
+				loadedSettings.mute = audioEngine.IsMuted();
+				loadedSettings.simulatePhysics = physicsSettings.simulatePhysics;
+				loadedSettings.clearColor = { sceneSettings.clearColor[0], sceneSettings.clearColor[1], sceneSettings.clearColor[2], sceneSettings.clearColor[3] };
+				if (!SceneSerializer::LoadScene(scene, physicsWorld, filePath, loadedSettings))
+				{
+					std::snprintf(g_sceneStatus, sizeof(g_sceneStatus), "Failed to load");
+					return false;
+				}
+
+				sceneSettings.lightDirection[0] = loadedSettings.lightDirection.x;
+				sceneSettings.lightDirection[1] = loadedSettings.lightDirection.y;
+				sceneSettings.lightDirection[2] = loadedSettings.lightDirection.z;
+				sceneSettings.lightColor[0] = loadedSettings.lightColor.x;
+				sceneSettings.lightColor[1] = loadedSettings.lightColor.y;
+				sceneSettings.lightColor[2] = loadedSettings.lightColor.z;
+				sceneSettings.lightIntensity = loadedSettings.lightIntensity;
+				sceneSettings.ambientIntensity = loadedSettings.ambientIntensity;
+				sceneSettings.iblIntensity = loadedSettings.iblIntensity;
+				sceneSettings.enableShadows = loadedSettings.enableShadows;
+				sceneSettings.shadowBias = loadedSettings.shadowBias;
+				sceneSettings.shadowDistance = loadedSettings.shadowDistance;
+				sceneSettings.enableSkybox = loadedSettings.enableSkybox;
+				sceneSettings.useNormalMap = loadedSettings.useNormalMap;
+				sceneSettings.clearColor[0] = loadedSettings.clearColor.x;
+				sceneSettings.clearColor[1] = loadedSettings.clearColor.y;
+				sceneSettings.clearColor[2] = loadedSettings.clearColor.z;
+				sceneSettings.clearColor[3] = loadedSettings.clearColor.w;
+				playerController.GetSettings().gravity = loadedSettings.gravity;
+				playerController.GetSettings().eyeHeight = loadedSettings.eyeHeight;
+				interactionSettings.interactDistance = loadedSettings.interactDistance;
+				interactionSettings.impulseStrength = loadedSettings.impulseStrength;
+				audioEngine.SetMasterVolume(loadedSettings.masterVolume);
+				audioEngine.SetMuted(loadedSettings.mute);
+				physicsSettings.simulatePhysics = loadedSettings.simulatePhysics;
+				playerController.SetPosition(loadedSettings.playerSpawn);
+				playerController.SyncCamera(camera);
+				playerHealth.Reset();
+
+				g_activeSceneName = std::filesystem::path(filePath).filename().string();
+				std::snprintf(g_sceneName, sizeof(g_sceneName), "%s", g_activeSceneName.c_str());
+				std::snprintf(g_sceneStatus, sizeof(g_sceneStatus), "Loaded %s", g_activeSceneName.c_str());
+				return true;
+			};
+
+			ImGui::TextUnformatted("Scene Name");
+			ImGui::SetNextItemWidth(-1.0f);
+			ImGui::InputText("##SceneName", g_sceneName, sizeof(g_sceneName));
+
+			if (ImGui::BeginListBox("##SceneBrowser", ImVec2(-1.0f, 110.0f)))
+			{
+				for (int index = 0; index < static_cast<int>(g_sceneFiles.size()); ++index)
+				{
+					const bool isActive = g_sceneFiles[index] == g_activeSceneName;
+					if (isActive)
+					{
+						ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.40f, 0.78f, 0.82f, 1.0f));
+					}
+					const bool selected = g_selectedSceneIndex == index;
+					if (ImGui::Selectable(g_sceneFiles[index].c_str(), selected))
+					{
+						g_selectedSceneIndex = index;
+						std::snprintf(g_sceneName, sizeof(g_sceneName), "%s", g_sceneFiles[index].c_str());
+					}
+					if (selected && ImGui::IsItemClicked(ImGuiMouseButton_Left))
+					{
+						std::snprintf(g_sceneName, sizeof(g_sceneName), "%s", g_sceneFiles[index].c_str());
+					}
+					if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+					{
+						g_selectedSceneIndex = index;
+						loadScene("Assets/Scenes/" + g_sceneFiles[index]);
+					}
+					if (isActive)
+					{
+						ImGui::PopStyleColor();
+					}
+				}
+				ImGui::EndListBox();
+			}
+
+			if (ImGui::Button("Load Selected", ImVec2(-1.0f, 0.0f))
+				&& g_selectedSceneIndex >= 0 && g_selectedSceneIndex < static_cast<int>(g_sceneFiles.size()))
+			{
+				loadScene("Assets/Scenes/" + g_sceneFiles[g_selectedSceneIndex]);
+			}
+
+			if (ImGui::Button("Save", ImVec2(-1.0f, 0.0f)))
+			{
+				saveScene(g_sceneName);
+			}
+			if (ImGui::Button("Save As", ImVec2(-1.0f, 0.0f)))
+			{
+				saveScene(g_sceneName);
+			}
+			if (ImGui::Button("Refresh", ImVec2(-1.0f, 0.0f)))
+			{
+				RefreshSceneList();
+				std::snprintf(g_sceneStatus, sizeof(g_sceneStatus), "Found %zu scene(s)", g_sceneFiles.size());
+			}
+			ImGui::TextDisabled("%s", g_sceneStatus);
+		}
+
 		if (ImGui::CollapsingHeader("Scene & Renderer"))
 		{
 			float moveSpeed = camera.GetMoveSpeed();
@@ -830,7 +1044,9 @@ namespace DebugUI
 				camera.SetMoveSpeed(moveSpeed);
 			}
 			ImGui::SliderFloat("Fallback Cube Rotation", &sceneSettings.cubeRotationSpeed, 0.0f, 4.0f, "%.2f rad/s");
-			ImGui::ColorEdit4("Clear / Background Color", sceneSettings.clearColor);
+			ImGui::TextUnformatted("Clear / Background Color");
+			ImGui::SetNextItemWidth(-1.0f);
+			ImGui::ColorEdit4("##ClearBackgroundColor", sceneSettings.clearColor);
 			ImGui::Separator();
 			ImGui::Text("Model: %s", modelStatus);
 			ImGui::Text("Meshes: %zu | Triangles: %zu", meshCount, triangleCount);
@@ -842,6 +1058,7 @@ namespace DebugUI
 			ImGui::TextDisabled("FPS: click viewport to lock; Esc/Tab to unlock");
 			ImGui::TextDisabled("Free Fly: hold Right-Click to look around");
 		}
+		ImGui::PopItemWidth();
 		ImGui::End();
 
 		if (consoleOverlayVisible)

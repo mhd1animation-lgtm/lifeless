@@ -2,13 +2,13 @@
 
 #include "../Core/Logger.h"
 #include "../Physics/PhysicsWorld.h"
-#include "../Player/PlayerController.h"
+#include "Entity.h"
 #include "Scene.h"
 
 #include <nlohmann/json.hpp>
 
-#include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <fstream>
 #include <stdexcept>
 #include <string>
@@ -16,263 +16,450 @@
 
 namespace
 {
-	using Json = nlohmann::json;
+using Json = nlohmann::json;
 
-	Json ToJson(const DirectX::XMFLOAT3& value)
+Json ToJson(const DirectX::XMFLOAT3& value)
+{
+	return Json::array({ value.x, value.y, value.z });
+}
+
+Json ToJson(const DirectX::XMFLOAT4& value)
+{
+	return Json::array({ value.x, value.y, value.z, value.w });
+}
+
+DirectX::XMFLOAT3 ReadFloat3(const Json& value, const char* fieldName)
+{
+	if (!value.is_array() || value.size() != 3)
 	{
-		return Json::array({ value.x, value.y, value.z });
+		throw std::runtime_error(std::string("Expected a three-component array for '") + fieldName + "'.");
 	}
 
-	DirectX::XMFLOAT3 ReadFloat3(const Json& value, const char* fieldName)
+	DirectX::XMFLOAT3 result{
+		value.at(0).get<float>(),
+		value.at(1).get<float>(),
+		value.at(2).get<float>()};
+	if (!std::isfinite(result.x) || !std::isfinite(result.y) || !std::isfinite(result.z))
 	{
-		if (!value.is_array() || value.size() != 3)
-		{
-			throw std::runtime_error(std::string("Expected a three-component array for '") + fieldName + "'.");
-		}
+		throw std::runtime_error(std::string("Non-finite value in '") + fieldName + "'.");
+	}
+	return result;
+}
 
-		const DirectX::XMFLOAT3 result{
-			value[0].get<float>(),
-			value[1].get<float>(),
-			value[2].get<float>()};
-		if (!std::isfinite(result.x) || !std::isfinite(result.y) || !std::isfinite(result.z))
-		{
-			throw std::runtime_error(std::string("Non-finite value in '") + fieldName + "'.");
-		}
-		return result;
+DirectX::XMFLOAT4 ReadFloat4(const Json& value, const char* fieldName)
+{
+	if (!value.is_array() || value.size() != 4)
+	{
+		throw std::runtime_error(std::string("Expected a four-component array for '") + fieldName + "'.");
 	}
 
-	float ReadFiniteFloat(const Json& object, const char* key, float defaultValue)
+	DirectX::XMFLOAT4 result{
+		value.at(0).get<float>(),
+		value.at(1).get<float>(),
+		value.at(2).get<float>(),
+		value.at(3).get<float>()};
+	if (!std::isfinite(result.x) || !std::isfinite(result.y)
+		|| !std::isfinite(result.z) || !std::isfinite(result.w))
 	{
-		const auto value = object.find(key);
-		if (value == object.end())
-		{
-			return defaultValue;
-		}
+		throw std::runtime_error(std::string("Non-finite value in '") + fieldName + "'.");
+	}
+	return result;
+}
 
-		const float result = value->get<float>();
-		if (!std::isfinite(result))
-		{
-			throw std::runtime_error(std::string("Non-finite value for '") + key + "'.");
-		}
-		return result;
+DirectX::XMFLOAT3 ReadOptionalFloat3(const Json& object, const char* key, DirectX::XMFLOAT3 fallback)
+{
+	const auto value = object.find(key);
+	return value == object.end() ? fallback : ReadFloat3(*value, key);
+}
+
+DirectX::XMFLOAT4 ReadOptionalFloat4(const Json& object, const char* key, DirectX::XMFLOAT4 fallback)
+{
+	const auto value = object.find(key);
+	return value == object.end() ? fallback : ReadFloat4(*value, key);
+}
+
+float ReadOptionalFloat(const Json& object, const char* key, float fallback)
+{
+	const auto value = object.find(key);
+	if (value == object.end())
+	{
+		return fallback;
+	}
+	if (!value->is_number())
+	{
+		throw std::runtime_error(std::string("Invalid numeric field '") + key + "'.");
+	}
+	const float result = value->get<float>();
+	if (!std::isfinite(result))
+	{
+		throw std::runtime_error(std::string("Non-finite value for '") + key + "'.");
+	}
+	return result;
+}
+
+bool ReadOptionalBool(const Json& object, const char* key, bool fallback)
+{
+	const auto value = object.find(key);
+	if (value == object.end())
+	{
+		return fallback;
+	}
+	if (!value->is_boolean())
+	{
+		throw std::runtime_error(std::string("Invalid boolean field '") + key + "'.");
+	}
+	return value->get<bool>();
+}
+
+std::string ReadRequiredString(const Json& object, const char* key)
+{
+	const auto value = object.find(key);
+	if (value == object.end() || !value->is_string())
+	{
+		throw std::runtime_error(std::string("Missing or invalid string field '") + key + "'.");
+	}
+	return value->get<std::string>();
+}
+
+bool ReadRequiredBool(const Json& object, const char* key)
+{
+	const auto value = object.find(key);
+	if (value == object.end() || !value->is_boolean())
+	{
+		throw std::runtime_error(std::string("Missing or invalid boolean field '") + key + "'.");
+	}
+	return value->get<bool>();
+}
+
+Json SerializeEntity(const Entity& entity)
+{
+	return {
+		{"name", entity.name},
+		{"modelPath", entity.modelPath},
+		{"visible", entity.visible},
+		{"castShadows", entity.castShadows},
+		{"position", ToJson(entity.transform.position)},
+		{"rotation", ToJson(entity.transform.rotation)},
+		{"scale", ToJson(entity.transform.scale)},
+		{"hasPhysics", entity.hasPhysics},
+		{"isStatic", entity.isStatic},
+		{"colliderHalfExtents", ToJson(entity.colliderHalfExtents)},
+		{"colliderOffset", ToJson(entity.colliderOffset)}};
+}
+
+Entity DeserializeEntity(const Json& data, Scene& scene)
+{
+	Entity entity;
+	entity.name = ReadRequiredString(data, "name");
+	entity.modelPath = ReadRequiredString(data, "modelPath");
+
+	const auto position = data.find("position");
+	const auto rotation = data.find("rotation");
+	const auto scale = data.find("scale");
+	if (position != data.end())
+	{
+		entity.transform.position = ReadFloat3(*position, "position");
+	}
+	else
+	{
+		entity.transform.position = { 0.0f, 0.0f, 0.0f };
+		LOG_WARN("Entity '{}' is missing position; using (0, 0, 0).", entity.name);
+	}
+	if (rotation != data.end())
+	{
+		entity.transform.rotation = ReadFloat3(*rotation, "rotation");
+	}
+	else
+	{
+		entity.transform.rotation = { 0.0f, 0.0f, 0.0f };
+		LOG_WARN("Entity '{}' is missing rotation; using (0, 0, 0).", entity.name);
+	}
+	if (scale != data.end())
+	{
+		entity.transform.scale = ReadFloat3(*scale, "scale");
+	}
+	else
+	{
+		entity.transform.scale = { 1.0f, 1.0f, 1.0f };
+		LOG_WARN("Entity '{}' is missing scale; using (1, 1, 1).", entity.name);
+	}
+	if (data.contains("visible"))
+	{
+		entity.visible = ReadRequiredBool(data, "visible");
+	}
+	else
+	{
+		entity.visible = true;
+		LOG_WARN("Entity '{}' is missing visible; using true.", entity.name);
+	}
+	if (data.contains("castShadows"))
+	{
+		entity.castShadows = ReadRequiredBool(data, "castShadows");
+	}
+	else
+	{
+		entity.castShadows = true;
+		LOG_WARN("Entity '{}' is missing castShadows; using true.", entity.name);
+	}
+	if (data.contains("hasPhysics"))
+	{
+		entity.hasPhysics = ReadRequiredBool(data, "hasPhysics");
+	}
+	else
+	{
+		entity.hasPhysics = false;
+		LOG_WARN("Entity '{}' is missing hasPhysics; using false.", entity.name);
+	}
+	if (data.contains("isStatic"))
+	{
+		entity.isStatic = ReadRequiredBool(data, "isStatic");
+	}
+	else
+	{
+		entity.isStatic = false;
+		LOG_WARN("Entity '{}' is missing isStatic; using false.", entity.name);
 	}
 
-	Json SerializeEntity(const Entity& entity)
+	const auto halfExtents = data.find("colliderHalfExtents");
+	if (halfExtents != data.end())
 	{
-		return {
-			{"name", entity.name},
-			{"modelPath", entity.modelPath},
-			{"transform", {
-				{"position", ToJson(entity.transform.position)},
-				{"rotation", ToJson(entity.transform.rotation)},
-				{"scale", ToJson(entity.transform.scale)}}},
-			{"visible", entity.visible},
-			{"castShadows", entity.castShadows},
-			{"physics", {
-				{"hasPhysics", entity.hasPhysics},
-				{"isStatic", entity.isStatic},
-				{"colliderHalfExtents", ToJson(entity.colliderHalfExtents)},
-				{"colliderOffset", ToJson(entity.colliderOffset)}}}};
+		entity.colliderHalfExtents = ReadFloat3(*halfExtents, "colliderHalfExtents");
+	}
+	else
+	{
+		entity.colliderHalfExtents = { 0.5f, 1.0f, 0.5f };
+		LOG_WARN("Entity '{}' is missing colliderHalfExtents; using (0.5, 1, 0.5).", entity.name);
+	}
+	const auto offset = data.find("colliderOffset");
+	if (offset != data.end())
+	{
+		entity.colliderOffset = ReadFloat3(*offset, "colliderOffset");
+	}
+	else
+	{
+		entity.colliderOffset = { 0.0f, 1.0f, 0.0f };
+		LOG_WARN("Entity '{}' is missing colliderOffset; using (0, 1, 0).", entity.name);
+	}
+	if (entity.hasPhysics && (entity.colliderHalfExtents.x <= 0.0f
+		|| entity.colliderHalfExtents.y <= 0.0f
+		|| entity.colliderHalfExtents.z <= 0.0f))
+	{
+		throw std::runtime_error("Physics collider half extents must be positive.");
 	}
 
-	Entity DeserializeEntity(const Json& value, Scene& scene)
+	if (!entity.modelPath.empty())
 	{
-		Entity entity;
-		entity.name = value.at("name").get<std::string>();
-		entity.modelPath = value.at("modelPath").get<std::string>();
-		const Json& transform = value.at("transform");
-		entity.transform.position = ReadFloat3(transform.at("position"), "transform.position");
-		entity.transform.rotation = ReadFloat3(transform.at("rotation"), "transform.rotation");
-		entity.transform.scale = ReadFloat3(transform.at("scale"), "transform.scale");
-		entity.visible = value.at("visible").get<bool>();
-		entity.castShadows = value.at("castShadows").get<bool>();
-
-		const Json& physics = value.at("physics");
-		entity.hasPhysics = physics.at("hasPhysics").get<bool>();
-		entity.isStatic = physics.at("isStatic").get<bool>();
-		entity.colliderHalfExtents = ReadFloat3(physics.at("colliderHalfExtents"), "physics.colliderHalfExtents");
-		entity.colliderOffset = ReadFloat3(physics.at("colliderOffset"), "physics.colliderOffset");
-		if (entity.hasPhysics && (entity.colliderHalfExtents.x <= 0.0f
-			|| entity.colliderHalfExtents.y <= 0.0f || entity.colliderHalfExtents.z <= 0.0f))
-		{
-			throw std::runtime_error("Physics collider half extents must be positive.");
-		}
-
-		if (!entity.modelPath.empty())
-		{
-			entity.model = scene.LoadModel(entity.modelPath);
-		}
-		return entity;
+		entity.model = scene.LoadModel(entity.modelPath);
 	}
+	return entity;
+}
 }
 
 namespace SceneSerializer
 {
-	bool Save(
-		const Scene& scene,
-		const DebugUI::SceneSettings& settings,
-		const PlayerController& playerController,
-		const std::filesystem::path& path)
+bool SaveScene(const Scene& scene, const std::string& filePath, const SceneSettings& settings)
+{
+	try
 	{
-		try
+		Json document;
+		document["version"] = 2;
+		document["lighting"] = {
+			{"lightDirection", ToJson(settings.lightDirection)},
+			{"lightColor", ToJson(settings.lightColor)},
+			{"lightIntensity", settings.lightIntensity},
+			{"ambientIntensity", settings.ambientIntensity},
+			{"iblIntensity", settings.iblIntensity},
+			{"enableShadows", settings.enableShadows},
+			{"shadowBias", settings.shadowBias},
+			{"shadowDistance", settings.shadowDistance},
+			{"enableSkybox", settings.enableSkybox},
+			{"useNormalMap", settings.useNormalMap}};
+		document["player"] = {
+			{"playerSpawn", ToJson(settings.playerSpawn)},
+			{"gravity", settings.gravity},
+			{"eyeHeight", settings.eyeHeight},
+			{"interactDistance", settings.interactDistance},
+			{"impulseStrength", settings.impulseStrength}};
+		document["audio"] = {
+			{"masterVolume", settings.masterVolume},
+			{"mute", settings.mute}};
+		document["simulation"] = {
+			{"simulatePhysics", settings.simulatePhysics},
+			{"clearColor", ToJson(settings.clearColor)}};
+
+		// Keep these top-level fields for compatibility with the first serializer format.
+		document["playerSpawn"] = ToJson(settings.playerSpawn);
+		document["lightDirection"] = ToJson(settings.lightDirection);
+
+		document["entities"] = Json::array();
+		for (const Entity& entity : scene.GetEntities())
 		{
-			Json document;
-			document["version"] = 1;
-			document["entities"] = Json::array();
-			for (const Entity& entity : scene.GetEntities())
-			{
-				document["entities"].push_back(SerializeEntity(entity));
-			}
-			document["lighting"] = {
-				{"lightDirection", { settings.lightDirection[0], settings.lightDirection[1], settings.lightDirection[2] }},
-				{"lightColor", { settings.lightColor[0], settings.lightColor[1], settings.lightColor[2] }},
-				{"lightIntensity", settings.lightIntensity},
-				{"ambientIntensity", settings.ambientIntensity},
-				{"iblIntensity", settings.iblIntensity},
-				{"shadowBias", settings.shadowBias},
-				{"shadowDistance", settings.shadowDistance},
-				{"enableSkybox", settings.enableSkybox},
-				{"enableShadows", settings.enableShadows}};
-			document["player"] = { {"position", ToJson(playerController.GetPosition())} };
-
-			if (!path.parent_path().empty())
-			{
-				std::filesystem::create_directories(path.parent_path());
-			}
-			std::ofstream file(path);
-			if (!file)
-			{
-				LOG_ERROR("Failed to open scene file '{}' for writing.", path.string());
-				return false;
-			}
-			file << document.dump(4) << '\n';
-			if (!file)
-			{
-				LOG_ERROR("Failed to write scene file '{}'.", path.string());
-				return false;
-			}
-
-			LOG_SUCCESS("Scene saved to {} ({} entities)", path.string(), scene.GetEntities().size());
-			return true;
+			document["entities"].push_back(SerializeEntity(entity));
 		}
-		catch (const std::exception& exception)
+
+		const std::filesystem::path path(filePath);
+		if (!path.parent_path().empty())
 		{
-			LOG_ERROR("Failed to save scene to '{}': {}", path.string(), exception.what());
+			std::error_code directoryError;
+			std::filesystem::create_directories(path.parent_path(), directoryError);
+			if (directoryError)
+			{
+				LOG_ERROR("Failed to create scene directory '{}': {}", path.parent_path().string(), directoryError.message());
+				return false;
+			}
+		}
+
+		std::ofstream file(path);
+		if (!file)
+		{
+			LOG_ERROR("Failed to open scene file '{}' for writing.", path.string());
 			return false;
 		}
-	}
+		file << document.dump(4) << '\n';
+		if (!file)
+		{
+			LOG_ERROR("Failed to write scene file '{}'.", path.string());
+			return false;
+		}
 
-	bool Load(
-		Scene& scene,
-		PhysicsWorld& physicsWorld,
-		DebugUI::SceneSettings& settings,
-		PlayerController& playerController,
-		const std::filesystem::path& path)
+		LOG_SUCCESS("Scene saved to {} ({} entities)", path.string(), scene.GetEntities().size());
+		return true;
+	}
+	catch (const std::exception& exception)
 	{
+		LOG_ERROR("Failed to save scene to '{}': {}", filePath, exception.what());
+		return false;
+	}
+}
+
+bool LoadScene(Scene& scene, PhysicsWorld& physicsWorld, const std::string& filePath, SceneSettings& settings)
+{
+	try
+	{
+		const std::filesystem::path path(filePath);
+		std::ifstream file(path);
+		if (!file)
+		{
+			LOG_ERROR("Failed to open scene file '{}' for reading.", path.string());
+			return false;
+		}
+
+		Json document;
 		try
 		{
-			std::ifstream file(path);
-			if (!file)
-			{
-				LOG_ERROR("Failed to open scene file '{}' for reading.", path.string());
-				return false;
-			}
+			file >> document;
+		}
+		catch (const Json::parse_error& exception)
+		{
+			LOG_ERROR("Failed to parse scene file '{}': {}", path.string(), exception.what());
+			return false;
+		}
+		if (!document.is_object())
+		{
+			throw std::runtime_error("Scene JSON root must be an object.");
+		}
 
-			const Json document = Json::parse(file);
-			if (!document.is_object() || !document.at("entities").is_array())
-			{
-				throw std::runtime_error("Scene JSON must contain an entities array.");
-			}
+		const auto entitiesData = document.find("entities");
+		if (entitiesData == document.end() || !entitiesData->is_array())
+		{
+			throw std::runtime_error("Scene JSON must contain an entities array.");
+		}
 
-			std::vector<Entity> loadedEntities;
-			loadedEntities.reserve(document.at("entities").size());
-			for (const Json& entityData : document.at("entities"))
-			{
-				loadedEntities.push_back(DeserializeEntity(entityData, scene));
-			}
+		const Json emptyObject = Json::object();
+		const Json& lighting = document.contains("lighting") && document["lighting"].is_object()
+			? document["lighting"] : emptyObject;
+		const Json& player = document.contains("player") && document["player"].is_object()
+			? document["player"] : emptyObject;
+		const Json& audio = document.contains("audio") && document["audio"].is_object()
+			? document["audio"] : emptyObject;
+		const Json& simulation = document.contains("simulation") && document["simulation"].is_object()
+			? document["simulation"] : emptyObject;
 
-			DebugUI::SceneSettings loadedSettings = settings;
-			if (document.contains("lighting"))
-			{
-				const Json& lighting = document.at("lighting");
-				const DirectX::XMFLOAT3 lightDirection = ReadFloat3(lighting.at("lightDirection"), "lighting.lightDirection");
-				const DirectX::XMFLOAT3 lightColor = ReadFloat3(lighting.at("lightColor"), "lighting.lightColor");
-				loadedSettings.lightDirection[0] = lightDirection.x;
-				loadedSettings.lightDirection[1] = lightDirection.y;
-				loadedSettings.lightDirection[2] = lightDirection.z;
-				loadedSettings.lightColor[0] = lightColor.x;
-				loadedSettings.lightColor[1] = lightColor.y;
-				loadedSettings.lightColor[2] = lightColor.z;
-				loadedSettings.lightIntensity = ReadFiniteFloat(lighting, "lightIntensity", loadedSettings.lightIntensity);
-				loadedSettings.ambientIntensity = ReadFiniteFloat(lighting, "ambientIntensity", loadedSettings.ambientIntensity);
-				loadedSettings.iblIntensity = ReadFiniteFloat(lighting, "iblIntensity", loadedSettings.iblIntensity);
-				loadedSettings.shadowBias = ReadFiniteFloat(lighting, "shadowBias", loadedSettings.shadowBias);
-				loadedSettings.shadowDistance = std::clamp(
-					ReadFiniteFloat(lighting, "shadowDistance", loadedSettings.shadowDistance),
-					15.0f,
-					50.0f);
-				loadedSettings.enableSkybox = lighting.value("enableSkybox", loadedSettings.enableSkybox);
-				loadedSettings.enableShadows = lighting.value("enableShadows", loadedSettings.enableShadows);
-			}
+		settings.lightDirection = ReadOptionalFloat3(lighting, "lightDirection", settings.lightDirection);
+		settings.lightColor = ReadOptionalFloat3(lighting, "lightColor", settings.lightColor);
+		settings.lightIntensity = ReadOptionalFloat(lighting, "lightIntensity", settings.lightIntensity);
+		settings.ambientIntensity = ReadOptionalFloat(lighting, "ambientIntensity", settings.ambientIntensity);
+		settings.iblIntensity = ReadOptionalFloat(lighting, "iblIntensity", settings.iblIntensity);
+		settings.enableShadows = ReadOptionalBool(lighting, "enableShadows", settings.enableShadows);
+		settings.shadowBias = ReadOptionalFloat(lighting, "shadowBias", settings.shadowBias);
+		settings.shadowDistance = ReadOptionalFloat(lighting, "shadowDistance", settings.shadowDistance);
+		settings.enableSkybox = ReadOptionalBool(lighting, "enableSkybox", settings.enableSkybox);
+		settings.useNormalMap = ReadOptionalBool(lighting, "useNormalMap", settings.useNormalMap);
 
-			bool hasPlayerPosition = false;
-			DirectX::XMFLOAT3 playerPosition{};
-			if (document.contains("player") && document.at("player").contains("position"))
-			{
-				playerPosition = ReadFloat3(document.at("player").at("position"), "player.position");
-				hasPlayerPosition = true;
-			}
+		settings.playerSpawn = ReadOptionalFloat3(player, "playerSpawn", settings.playerSpawn);
+		settings.gravity = ReadOptionalFloat(player, "gravity", settings.gravity);
+		settings.eyeHeight = ReadOptionalFloat(player, "eyeHeight", settings.eyeHeight);
+		settings.interactDistance = ReadOptionalFloat(player, "interactDistance", settings.interactDistance);
+		settings.impulseStrength = ReadOptionalFloat(player, "impulseStrength", settings.impulseStrength);
+		settings.masterVolume = ReadOptionalFloat(audio, "masterVolume", settings.masterVolume);
+		settings.mute = ReadOptionalBool(audio, "mute", settings.mute);
+		settings.simulatePhysics = ReadOptionalBool(simulation, "simulatePhysics", settings.simulatePhysics);
+		settings.clearColor = ReadOptionalFloat4(simulation, "clearColor", settings.clearColor);
 
-			std::vector<uint32_t> createdBodyIds;
-			for (Entity& entity : loadedEntities)
+		// Backward compatibility for the original top-level/lighting/player format.
+		if (document.contains("lightDirection"))
+		{
+			settings.lightDirection = ReadFloat3(document["lightDirection"], "lightDirection");
+		}
+		if (document.contains("lighting") && document["lighting"].is_object())
+		{
+			const Json& legacyLighting = document["lighting"];
+			if (legacyLighting.contains("lightDirection"))
 			{
-				if (!entity.hasPhysics)
-				{
-					continue;
-				}
+				settings.lightDirection = ReadOptionalFloat3(legacyLighting, "lightDirection", settings.lightDirection);
+			}
+		}
+		if (document.contains("playerSpawn"))
+		{
+			settings.playerSpawn = ReadFloat3(document["playerSpawn"], "playerSpawn");
+		}
+		if (player.contains("position"))
+		{
+			settings.playerSpawn = ReadOptionalFloat3(player, "position", settings.playerSpawn);
+		}
+
+		std::vector<Entity> loadedEntities;
+		loadedEntities.reserve(entitiesData->size());
+		for (const Json& entityData : *entitiesData)
+		{
+			if (!entityData.is_object())
+			{
+				throw std::runtime_error("Each entity entry must be a JSON object.");
+			}
+			loadedEntities.push_back(DeserializeEntity(entityData, scene));
+		}
+
+		for (Entity& entity : scene.GetEntities())
+		{
+			if (entity.hasPhysics && entity.physicsBodyId != 0xFFFFFFFFu)
+			{
+				physicsWorld.RemoveBody(entity.physicsBodyId);
+			}
+		}
+
+		scene.Clear();
+		for (Entity& entity : loadedEntities)
+		{
+			if (entity.hasPhysics)
+			{
 				entity.physicsBodyId = entity.isStatic
-					? physicsWorld.CreateStaticBox(
-						entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, entity.transform.rotation)
-					: physicsWorld.CreateDynamicBox(
-						entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, 1.0f, entity.transform.rotation);
+					? physicsWorld.CreateStaticBox(entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, entity.transform.rotation)
+					: physicsWorld.CreateDynamicBox(entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, 1.0f, entity.transform.rotation);
 				if (entity.physicsBodyId == 0xFFFFFFFFu)
 				{
-					for (const uint32_t bodyId : createdBodyIds)
-					{
-						physicsWorld.RemoveBody(bodyId);
-					}
-					LOG_ERROR("Failed to create a physics body for entity '{}' while loading scene from '{}'.", entity.name, path.string());
-					return false;
-				}
-				createdBodyIds.push_back(entity.physicsBodyId);
-			}
-
-			for (const Entity& entity : scene.GetEntities())
-			{
-				if (entity.hasPhysics)
-				{
-					physicsWorld.RemoveBody(entity.physicsBodyId);
+					throw std::runtime_error("Failed to create a physics body for entity '" + entity.name + "'.");
 				}
 			}
-			scene.ClearEntities();
-			for (Entity& entity : loadedEntities)
-			{
-				scene.AddEntity(std::move(entity));
-			}
-			settings = loadedSettings;
-			if (hasPlayerPosition && !playerController.SetPosition(playerPosition))
-			{
-				LOG_ERROR("Scene loaded, but the saved player position could not be restored.");
-				return false;
-			}
+			scene.AddEntity(std::move(entity));
+		}
 
-			LOG_SUCCESS("Scene loaded from {} ({} entities)", path.string(), scene.GetEntities().size());
-			return true;
-		}
-		catch (const std::exception& exception)
-		{
-			LOG_ERROR("Failed to load scene from '{}': {}", path.string(), exception.what());
-			return false;
-		}
+		LOG_SUCCESS("Scene loaded from {} ({} entities)", path.string(), scene.GetEntities().size());
+		return true;
 	}
+	catch (const std::exception& exception)
+	{
+		LOG_ERROR("Failed to load scene from '{}': {}", filePath, exception.what());
+		return false;
+	}
+}
 }

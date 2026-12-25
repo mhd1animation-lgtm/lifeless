@@ -4,6 +4,8 @@
 #include "../Audio/AudioEngine.h"
 #include "../Physics/PhysicsWorld.h"
 #include "../Player/PlayerController.h"
+#include "../Game/Health.h"
+#include "../UI/DebugUI.h"
 #include "../Scene/Scene.h"
 #include "../Scene/SceneSerializer.h"
 
@@ -148,6 +150,7 @@ namespace Console
 		Scene& scene,
 		PhysicsWorld& physicsWorld,
 		PlayerController& playerController,
+		Health& playerHealth,
 		DebugUI::SceneSettings& sceneSettings,
 		std::function<bool(ControlMode)> switchControlMode,
 		std::function<void()> resetEntities)
@@ -229,18 +232,62 @@ namespace Console
 			playerController.GetSettings().walkSpeed = value;
 			LOG_INFO("Walk speed set to {} m/s", value);
 		});
-		Register("save", "Save the current scene", [&scene, &sceneSettings, &playerController](const std::vector<std::string>& args)
+		Register("save", "Save the current scene", [&scene, &sceneSettings, &playerController, &audioEngine](const std::vector<std::string>& args)
 		{
-			if (HasArgumentCount(args, 0, "save"))
+			if (HasArgumentCount(args, 0, "save") && args.empty())
 			{
-				SceneSerializer::Save(scene, sceneSettings, playerController);
+				SceneSerializer::SceneSettings serializedSettings;
+				serializedSettings.lightDirection = { sceneSettings.lightDirection[0], sceneSettings.lightDirection[1], sceneSettings.lightDirection[2] };
+				serializedSettings.lightColor = { sceneSettings.lightColor[0], sceneSettings.lightColor[1], sceneSettings.lightColor[2] };
+				serializedSettings.lightIntensity = sceneSettings.lightIntensity;
+				serializedSettings.ambientIntensity = sceneSettings.ambientIntensity;
+				serializedSettings.iblIntensity = sceneSettings.iblIntensity;
+				serializedSettings.enableShadows = sceneSettings.enableShadows;
+				serializedSettings.shadowBias = sceneSettings.shadowBias;
+				serializedSettings.shadowDistance = sceneSettings.shadowDistance;
+				serializedSettings.enableSkybox = sceneSettings.enableSkybox;
+				serializedSettings.useNormalMap = sceneSettings.useNormalMap;
+				serializedSettings.playerSpawn = playerController.GetPosition();
+				serializedSettings.gravity = playerController.GetSettings().gravity;
+				serializedSettings.eyeHeight = playerController.GetSettings().eyeHeight;
+				serializedSettings.masterVolume = audioEngine.GetMasterVolume();
+				serializedSettings.mute = audioEngine.IsMuted();
+				serializedSettings.clearColor = { sceneSettings.clearColor[0], sceneSettings.clearColor[1], sceneSettings.clearColor[2], sceneSettings.clearColor[3] };
+				SceneSerializer::SaveScene(scene, "Assets/Scenes/Level1.json", serializedSettings);
 			}
 		});
-		Register("load", "Load the saved scene", [&scene, &physicsWorld, &sceneSettings, &playerController](const std::vector<std::string>& args)
+		Register("load", "Load the saved scene", [&scene, &physicsWorld, &sceneSettings, &playerController, &playerHealth, &audioEngine](const std::vector<std::string>& args)
 		{
-			if (HasArgumentCount(args, 0, "load"))
+			if (HasArgumentCount(args, 0, "load") && args.empty())
 			{
-				SceneSerializer::Load(scene, physicsWorld, sceneSettings, playerController);
+				SceneSerializer::SceneSettings loadedSettings;
+				if (SceneSerializer::LoadScene(scene, physicsWorld, "Assets/Scenes/Level1.json", loadedSettings))
+				{
+					sceneSettings.lightDirection[0] = loadedSettings.lightDirection.x;
+					sceneSettings.lightDirection[1] = loadedSettings.lightDirection.y;
+					sceneSettings.lightDirection[2] = loadedSettings.lightDirection.z;
+					sceneSettings.lightColor[0] = loadedSettings.lightColor.x;
+					sceneSettings.lightColor[1] = loadedSettings.lightColor.y;
+					sceneSettings.lightColor[2] = loadedSettings.lightColor.z;
+					sceneSettings.lightIntensity = loadedSettings.lightIntensity;
+					sceneSettings.ambientIntensity = loadedSettings.ambientIntensity;
+					sceneSettings.iblIntensity = loadedSettings.iblIntensity;
+					sceneSettings.enableShadows = loadedSettings.enableShadows;
+					sceneSettings.shadowBias = loadedSettings.shadowBias;
+					sceneSettings.shadowDistance = loadedSettings.shadowDistance;
+					sceneSettings.enableSkybox = loadedSettings.enableSkybox;
+					sceneSettings.useNormalMap = loadedSettings.useNormalMap;
+					sceneSettings.clearColor[0] = loadedSettings.clearColor.x;
+					sceneSettings.clearColor[1] = loadedSettings.clearColor.y;
+					sceneSettings.clearColor[2] = loadedSettings.clearColor.z;
+					sceneSettings.clearColor[3] = loadedSettings.clearColor.w;
+					playerController.GetSettings().gravity = loadedSettings.gravity;
+					playerController.GetSettings().eyeHeight = loadedSettings.eyeHeight;
+					audioEngine.SetMasterVolume(loadedSettings.masterVolume);
+					audioEngine.SetMuted(loadedSettings.mute);
+					playerController.SetPosition(loadedSettings.playerSpawn);
+					playerHealth.Reset();
+				}
 			}
 		});
 		Register("reset", "Reset dynamic entities", [resetEntities = std::move(resetEntities)](const std::vector<std::string>& args)

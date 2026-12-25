@@ -7,6 +7,7 @@
 #include <vector>
 
 class AudioEngine;
+class Health;
 class PhysicsWorld;
 class PlayerController;
 class Scene;
@@ -38,6 +39,7 @@ namespace Console
 		Scene& scene,
 		PhysicsWorld& physicsWorld,
 		PlayerController& playerController,
+		Health& playerHealth,
 		DebugUI::SceneSettings& sceneSettings,
 		std::function<bool(ControlMode)> switchControlMode,
 		std::function<void()> resetEntities);

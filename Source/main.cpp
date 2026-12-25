@@ -578,6 +578,7 @@ int main()
 				physicsWorld,
 				physicsSettings,
 				playerController,
+				playerHealth,
 				controlMode,
 				time.GetFPS(),
 				time.GetDeltaTime() * 1000.0f,

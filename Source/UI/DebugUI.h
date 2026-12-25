@@ -14,6 +14,7 @@
 class AudioEngine;
 class Camera;
 class DX11Context;
+class Health;
 class PhysicsWorld;
 class PlayerController;
 class Scene;
@@ -61,6 +62,7 @@ namespace DebugUI
 		PhysicsWorld& physicsWorld,
 		PhysicsSettings& physicsSettings,
 		PlayerController& playerController,
+		Health& playerHealth,
 		ControlMode& controlMode,
 		float fps,
 		float frameTimeMilliseconds,

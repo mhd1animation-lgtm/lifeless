@@ -1,0 +1,191 @@
+{
+    "audio": {
+        "masterVolume": 1.0,
+        "mute": false
+    },
+    "entities": [
+        {
+            "castShadows": true,
+            "colliderHalfExtents": [
+                1.0191946029663086,
+                2.3141837120056152,
+                1.0166347026824951
+            ],
+            "colliderOffset": [
+                0.0,
+                2.3141837120056152,
+                0.0
+            ],
+            "hasPhysics": true,
+            "isStatic": false,
+            "modelPath": "Assets\\test_model.glb",
+            "name": "King_Center",
+            "position": [
+                0.04060913249850273,
+                1.9911127090454102,
+                0.0318944975733757
+            ],
+            "rotation": [
+                -0.014484906569123268,
+                0.0011431341990828514,
+                -0.29327404499053955
+            ],
+            "scale": [
+                1.0,
+                1.0,
+                1.0
+            ],
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "colliderHalfExtents": [
+                1.0191946029663086,
+                2.3141837120056152,
+                1.0166347026824951
+            ],
+            "colliderOffset": [
+                0.0,
+                2.3141837120056152,
+                0.0
+            ],
+            "hasPhysics": true,
+            "isStatic": false,
+            "modelPath": "Assets\\test_model.glb",
+            "name": "King_Left",
+            "position": [
+                -2.5002565383911133,
+                -8.106231689453125e-06,
+                1.499143123626709
+            ],
+            "rotation": [
+                0.0001117331485147588,
+                -15.000000953674316,
+                -0.00045214639976620674
+            ],
+            "scale": [
+                1.0,
+                1.0,
+                1.0
+            ],
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "colliderHalfExtents": [
+                0.9172751307487488,
+                2.0827653408050537,
+                0.9149712324142456
+            ],
+            "colliderOffset": [
+                0.0,
+                2.0827653408050537,
+                0.0
+            ],
+            "hasPhysics": true,
+            "isStatic": false,
+            "modelPath": "Assets\\test_model.glb",
+            "name": "King_Right",
+            "position": [
+                2.498831272125244,
+                -0.019999027252197266,
+                -1.0008177757263184
+            ],
+            "rotation": [
+                9.363081517221872e-06,
+                -7.611702312715352e-05,
+                5.205166235100478e-05
+            ],
+            "scale": [
+                0.8999999761581421,
+                0.8999999761581421,
+                0.8999999761581421
+            ],
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "colliderHalfExtents": [
+                0.5,
+                1.0,
+                0.5
+            ],
+            "colliderOffset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "hasPhysics": true,
+            "isStatic": false,
+            "modelPath": "",
+            "name": "Enemy",
+            "position": [
+                -8.173746209649835e-06,
+                0.9940139055252075,
+                -9.62021658779122e-07
+            ],
+            "rotation": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "scale": [
+                0.5,
+                1.0,
+                0.5
+            ],
+            "visible": true
+        }
+    ],
+    "lightDirection": [
+        -0.4000000059604645,
+        0.800000011920929,
+        -0.5
+    ],
+    "lighting": {
+        "ambientIntensity": 0.15000000596046448,
+        "enableShadows": true,
+        "enableSkybox": true,
+        "iblIntensity": 0.699999988079071,
+        "lightColor": [
+            1.0,
+            0.12156862765550613,
+            0.0
+        ],
+        "lightDirection": [
+            -0.4000000059604645,
+            0.800000011920929,
+            -0.5
+        ],
+        "lightIntensity": 4.0,
+        "shadowBias": 0.0020000000949949026,
+        "shadowDistance": 30.0,
+        "useNormalMap": true
+    },
+    "player": {
+        "eyeHeight": 1.649999976158142,
+        "gravity": -18.0,
+        "impulseStrength": 10.0,
+        "interactDistance": 15.0,
+        "playerSpawn": [
+            0.0,
+            1.0,
+            5.0
+        ]
+    },
+    "playerSpawn": [
+        0.0,
+        1.0,
+        5.0
+    ],
+    "simulation": {
+        "clearColor": [
+            0.05999999865889549,
+            0.11999999731779099,
+            0.18000000715255737,
+            1.0
+        ],
+        "simulatePhysics": true
+    },
+    "version": 2
+}

@@ -67,7 +67,6 @@ void Scene::ClearEntities() noexcept
 void Scene::Clear() noexcept
 {
 	ClearEntities();
-	m_models.clear();
 }
 
 std::vector<Entity>& Scene::GetEntities() noexcept
