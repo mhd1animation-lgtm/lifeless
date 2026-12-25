@@ -10,6 +10,8 @@
 #include "Renderer/Skybox.h"
 #include "Scene/Scene.h"
 #include "Physics/PhysicsWorld.h"
+#include "Game/Enemy.h"
+#include "Game/Health.h"
 #include "Player/PlayerController.h"
 #include "UI/DebugUI.h"
 
@@ -305,6 +307,7 @@ int main()
 		PhysicsWorld physicsWorld;
 		physicsWorld.CreateStaticBox({ 0.0f, -0.5f, 0.0f }, { 50.0f, 0.5f, 50.0f });
 		PlayerController playerController(physicsWorld, audioEngine);
+		Health playerHealth{ 100 };
 		LOG_INFO("Physics world ready.");
 		DebugUI::PhysicsSettings physicsSettings;
 		DebugUI::InteractionSettings interactionSettings;
@@ -375,6 +378,7 @@ int main()
 		rightTransform.scale = { 0.9f, 0.9f, 0.9f };
 		Entity& rightEntity = scene.AddEntity("King_Right", sharedModel, rightTransform);
 		attachPhysicsBody(rightEntity);
+		Enemy enemy(scene, physicsWorld, { 0.0f, 1.0f, 0.0f });
 		LOG_INFO("Scene loaded with {} entities.", scene.GetEntities().size());
 
 		const std::size_t meshCount = sharedModel ? sharedModel->meshes.size() : 1;
@@ -395,6 +399,7 @@ int main()
 
 		bool cursorLocked = false;
 		bool consoleRestoreCursorLock = false;
+		float shotCooldown = 0.0f;
 		input.SetCursorLocked(false, window.GetHWND());
 
 		const auto drawWithMaterial = [&](const Mesh& mesh)
@@ -438,6 +443,7 @@ int main()
 		while (window.ProcessMessages())
 		{
 			time.Update();
+			shotCooldown = std::max(0.0f, shotCooldown - time.GetDeltaTime());
 
 			const std::uint32_t width = window.GetWidth();
 			const std::uint32_t height = window.GetHeight();
@@ -581,6 +587,12 @@ int main()
 					}
 				}
 			}
+			enemy.Update(
+				scene,
+				time.GetDeltaTime(),
+				controlMode == ControlMode::FPS,
+				playerController.GetPosition(),
+				playerHealth);
 
 			RaycastHit targetHit;
 			Entity* targetedEntity = nullptr;
@@ -613,10 +625,16 @@ int main()
 			}
 			const bool canInteract = controlMode == ControlMode::FPS && cursorLocked && !justLocked && !consoleOpen
 				&& !imguiIO.WantCaptureMouse;
-			if (canInteract && input.IsKeyPressed(VK_LBUTTON) && targetedEntity != nullptr
-				&& DebugUI::SelectEntityByPhysicsBodyId(scene, targetHit.bodyId.GetIndexAndSequenceNumber()))
+			if (canInteract && input.IsKeyPressed(VK_LBUTTON) && shotCooldown <= 0.0f)
 			{
-				LOG_INFO("Selected entity via raycast: {}", targetedEntity->name);
+				shotCooldown = 0.25f;
+				DirectX::XMFLOAT3 forward{};
+				DirectX::XMStoreFloat3(&forward, camera.GetForwardVector());
+				const RaycastHit shotHit = physicsWorld.Raycast(camera.GetPosition(), forward, 50.0f);
+				if (shotHit.hit && shotHit.bodyId.GetIndexAndSequenceNumber() == enemy.GetPhysicsBodyId())
+				{
+					enemy.TakeDamage(scene, 25);
+				}
 			}
 			const bool impulseRequested = input.IsKeyPressed(VK_RBUTTON)
 				|| (input.IsKeyPressed('E') && !imguiIO.WantCaptureKeyboard);
@@ -764,9 +782,37 @@ int main()
 				};
 				skybox.Render(context, camera, lightDirection);
 			}
-			if (controlMode == ControlMode::FPS && cursorLocked && !consoleOpen)
+			if (controlMode == ControlMode::FPS)
 			{
-				DebugUI::DrawCrosshair(targetIsDynamic);
+				const ImGuiViewport* viewport = ImGui::GetMainViewport();
+				ImDrawList* drawList = ImGui::GetForegroundDrawList();
+				const float barWidth = 240.0f;
+				const float barHeight = 16.0f;
+				const float centerX = viewport->Pos.x + viewport->Size.x * 0.5f;
+				const float barTop = viewport->Pos.y + viewport->Size.y - 40.0f;
+				const ImVec2 barMin(centerX - barWidth * 0.5f, barTop);
+				const ImVec2 barMax(centerX + barWidth * 0.5f, barTop + barHeight);
+				const float healthFraction = playerHealth.max > 0
+					? static_cast<float>(playerHealth.current) / static_cast<float>(playerHealth.max)
+					: 0.0f;
+				drawList->AddRectFilled(barMin, barMax, IM_COL32(20, 24, 28, 210), 4.0f);
+				drawList->AddRectFilled(
+					barMin,
+					ImVec2(barMin.x + barWidth * healthFraction, barMax.y),
+					IM_COL32(70, 205, 105, 235),
+					4.0f);
+				drawList->AddRect(barMin, barMax, IM_COL32(235, 240, 245, 220), 4.0f);
+				char healthLabel[48]{};
+				snprintf(healthLabel, sizeof(healthLabel), "Health: %d / %d", playerHealth.current, playerHealth.max);
+				const ImVec2 labelSize = ImGui::CalcTextSize(healthLabel);
+				drawList->AddText(
+					ImVec2(centerX - labelSize.x * 0.5f, barTop - labelSize.y - 4.0f),
+					IM_COL32(255, 255, 255, 235),
+					healthLabel);
+				if (cursorLocked && !consoleOpen)
+				{
+					DebugUI::DrawCrosshair(targetIsDynamic);
+				}
 			}
 			DebugUI::Render();
 			graphics.EndFrame();

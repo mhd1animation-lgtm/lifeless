@@ -319,7 +319,8 @@ uint32_t PhysicsWorld::CreateDynamicBox(
 	DirectX::XMFLOAT3 position,
 	DirectX::XMFLOAT3 halfExtents,
 	float mass,
-	DirectX::XMFLOAT3 rotationDegrees)
+	DirectX::XMFLOAT3 rotationDegrees,
+	bool lockRotation)
 {
 	JPH::BoxShapeSettings shapeSettings(JPH::Vec3(halfExtents.x, halfExtents.y, halfExtents.z));
 	JPH::ShapeSettings::ShapeResult shapeResult = shapeSettings.Create();
@@ -340,6 +341,12 @@ uint32_t PhysicsWorld::CreateDynamicBox(
 		Layers::Moving);
 	settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
 	settings.mMassPropertiesOverride.mMass = mass > 0.0f ? mass : 1.0f;
+	if (lockRotation)
+	{
+		settings.mAllowedDOFs = JPH::EAllowedDOFs::TranslationX
+			| JPH::EAllowedDOFs::TranslationY
+			| JPH::EAllowedDOFs::TranslationZ;
+	}
 
 	JPH::BodyID bodyId = m_impl->physicsSystem.GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::Activate);
 	if (!bodyId.IsInvalid())
@@ -486,6 +493,29 @@ bool PhysicsWorld::SetBodyTransform(uint32_t bodyId, const DirectX::XMFLOAT3& po
 	const JPH::BodyID id = FromUint32(bodyId);
 	bodyInterface.SetPositionAndRotation(id, JPH::RVec3(position.x, position.y, position.z), rotation, JPH::EActivation::Activate);
 	bodyInterface.SetLinearAndAngularVelocity(id, JPH::Vec3::sZero(), JPH::Vec3::sZero());
+	return true;
+}
+
+bool PhysicsWorld::SetBodyHorizontalVelocity(uint32_t bodyId, float velocityX, float velocityZ)
+{
+	if (!m_initialized || bodyId == 0xFFFFFFFFu
+		|| !std::isfinite(velocityX) || !std::isfinite(velocityZ))
+	{
+		return false;
+	}
+
+	JPH::BodyInterface& bodyInterface = m_impl->physicsSystem.GetBodyInterface();
+	const JPH::BodyID id = FromUint32(bodyId);
+	if (!bodyInterface.IsAdded(id))
+	{
+		return false;
+	}
+
+	JPH::Vec3 velocity = bodyInterface.GetLinearVelocity(id);
+	velocity.SetX(velocityX);
+	velocity.SetZ(velocityZ);
+	bodyInterface.SetLinearVelocity(id, velocity);
+	bodyInterface.ActivateBody(id);
 	return true;
 }
 
