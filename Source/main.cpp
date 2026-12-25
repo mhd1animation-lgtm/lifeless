@@ -457,6 +457,7 @@ int main()
 				continue;
 			}
 
+			const bool escapePressed = input.IsKeyPressed(VK_ESCAPE);
 			bool consoleClosedThisFrame = false;
 			if (input.IsKeyPressed(VK_OEM_3))
 			{
@@ -472,6 +473,13 @@ int main()
 					consoleRestoreCursorLock = controlMode == ControlMode::FPS && cursorLocked;
 					DebugUI::ToggleConsole();
 				}
+			}
+			else if (escapePressed && DebugUI::IsConsoleOpen())
+			{
+				DebugUI::ToggleConsole();
+				consoleClosedThisFrame = true;
+				cursorLocked = consoleRestoreCursorLock && controlMode == ControlMode::FPS;
+				consoleRestoreCursorLock = false;
 			}
 			const bool consoleOpen = DebugUI::IsConsoleOpen();
 
@@ -496,8 +504,14 @@ int main()
 				baseColorTextureCount,
 				normalTextureCount,
 				metallicRoughnessTextureCount);
+			const bool exitFpsRequested = escapePressed && !consoleClosedThisFrame && !consoleOpen
+				&& controlMode == ControlMode::FPS;
+			if (exitFpsRequested)
+			{
+				DebugUI::ExitFpsMode(camera, playerController, controlMode);
+			}
 			const ImGuiIO& imguiIO = ImGui::GetIO();
-			const bool unlockRequested = input.IsKeyPressed(VK_ESCAPE)
+			const bool unlockRequested = exitFpsRequested
 				|| (input.IsKeyPressed(VK_TAB) && !consoleOpen)
 				|| (controlMode == ControlMode::FPS && imguiIO.WantCaptureKeyboard && !consoleClosedThisFrame);
 			const bool mousePressed = input.IsKeyPressed(VK_LBUTTON) || input.IsKeyPressed(VK_RBUTTON);
@@ -506,11 +520,11 @@ int main()
 			{
 				cursorLocked = false;
 			}
-			else if (controlMode == ControlMode::FreeFly)
+			else if (controlMode == ControlMode::FreeFly && !unlockRequested)
 			{
 				cursorLocked = input.IsKeyDown(VK_RBUTTON) && !imguiIO.WantCaptureMouse;
 			}
-			else if (!cursorLocked && mousePressed && !imguiIO.WantCaptureMouse
+			else if (controlMode == ControlMode::FPS && !cursorLocked && mousePressed && !imguiIO.WantCaptureMouse
 				&& IsInsideUnobstructedViewport(imguiIO.MousePos, *ImGui::GetMainViewport()))
 			{
 				cursorLocked = true;
@@ -757,7 +771,7 @@ int main()
 				};
 				skybox.Render(context, camera, lightDirection);
 			}
-			if (controlMode == ControlMode::FPS && cursorLocked)
+			if (controlMode == ControlMode::FPS && cursorLocked && !consoleOpen)
 			{
 				DebugUI::DrawCrosshair(targetIsDynamic);
 			}

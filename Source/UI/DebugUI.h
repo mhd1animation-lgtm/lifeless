@@ -53,6 +53,7 @@ namespace DebugUI
 	void Shutdown() noexcept;
 	void ToggleConsole() noexcept;
 	bool IsConsoleOpen() noexcept;
+	bool ExitFpsMode(Camera& camera, PlayerController& playerController, ControlMode& controlMode);
 	void BeginFrame(
 		AudioEngine& audioEngine,
 		Camera& camera,

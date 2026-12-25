@@ -558,6 +558,15 @@ namespace DebugUI
 			ImGui::Begin(name, nullptr, panelFlags);
 		};
 
+		if (controlMode == ControlMode::FPS)
+		{
+			if (consoleOverlayVisible)
+			{
+				DrawConsolePanel(origin, ImVec2(viewportSize.x, overlayHeight), true);
+			}
+			return;
+		}
+
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 3.0f));
 		beginPanel("##EditorToolbar", origin, ImVec2(viewportSize.x, toolbarHeight));
 		ImGui::TextColored(ImVec4(0.40f, 0.78f, 0.82f, 1.0f), "lifeless Engine");
@@ -848,6 +857,11 @@ namespace DebugUI
 				ImVec2(viewportSize.x, consoleHeight),
 				false);
 		}
+	}
+
+	bool ExitFpsMode(Camera& camera, PlayerController& playerController, ControlMode& controlMode)
+	{
+		return SetControlMode(camera, playerController, controlMode, ControlMode::FreeFly);
 	}
 
 	bool SelectEntityByPhysicsBodyId(Scene& scene, std::uint32_t bodyId)
