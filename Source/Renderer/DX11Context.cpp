@@ -5,6 +5,25 @@
 #include <sstream>
 #include <stdexcept>
 
+DX11Context::~DX11Context() noexcept
+{
+	Shutdown();
+}
+
+void DX11Context::Shutdown() noexcept
+{
+	m_renderTargetView.Reset();
+	m_depthStencilView.Reset();
+	m_depthStencilBuffer.Reset();
+	m_rasterizerState.Reset();
+	m_depthStencilState.Reset();
+	m_deviceContext.Reset();
+	m_swapChain.Reset();
+	m_device.Reset();
+	m_width = 0;
+	m_height = 0;
+}
+
 void DX11Context::Initialize(HWND hwnd, std::uint32_t width, std::uint32_t height)
 {
 	if (hwnd == nullptr || width == 0 || height == 0)

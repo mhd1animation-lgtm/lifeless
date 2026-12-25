@@ -15,6 +15,17 @@
 #include <random>
 #include <stdexcept>
 
+namespace
+{
+	constexpr float PlayerKillHeight = -20.0f;
+	constexpr DirectX::XMFLOAT3 PlayerSpawnPosition{ 0.0f, 1.0f, 5.0f };
+
+	bool IsFinite(const DirectX::XMFLOAT3& value) noexcept
+	{
+		return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
+	}
+}
+
 struct PlayerController::Impl final
 {
 	JPH::CharacterVirtual* character = nullptr;
@@ -95,7 +106,7 @@ PlayerController::PlayerController(PhysicsWorld& physicsWorld, AudioEngine& audi
 
 PlayerController::~PlayerController() = default;
 
-void PlayerController::Update(
+bool PlayerController::Update(
 	float deltaTime,
 	Camera& camera,
 	bool forward,
@@ -107,7 +118,34 @@ void PlayerController::Update(
 {
 	if (m_impl == nullptr || m_impl->character == nullptr || !std::isfinite(deltaTime) || deltaTime <= 0.0f)
 	{
-		return;
+		return false;
+	}
+
+	const float safeDeltaTime = std::min(deltaTime, 0.1f);
+	const auto recoverFromFall = [&]()
+	{
+		if (!SetPosition(PlayerSpawnPosition))
+		{
+			LOG_ERROR("Player fall recovery failed; the character could not be moved to its spawn position.");
+			return false;
+		}
+		SyncCamera(camera);
+		LOG_WARN("Player crossed the fall kill plane and was respawned.");
+		return true;
+	};
+
+	const DirectX::XMFLOAT3 currentPosition = GetPosition();
+	if (!IsFinite(currentPosition) || currentPosition.y < PlayerKillHeight || !std::isfinite(m_verticalVelocity))
+	{
+		return recoverFromFall();
+	}
+	if (!std::isfinite(m_settings.gravity) || !std::isfinite(m_settings.eyeHeight)
+		|| !std::isfinite(m_settings.walkSpeed) || !std::isfinite(m_settings.sprintSpeed)
+		|| !std::isfinite(m_settings.jumpVelocity) || !std::isfinite(m_settings.maxSlopeAngle)
+		|| !std::isfinite(m_settings.stepUpHeight))
+	{
+		LOG_ERROR("Player update skipped because a movement setting is not finite.");
+		return false;
 	}
 
 	JPH::PhysicsSystem* system = m_impl->physicsWorld.GetPhysicsSystem();
@@ -115,7 +153,14 @@ void PlayerController::Update(
 	if (system == nullptr || allocator == nullptr)
 	{
 		LOG_ERROR("Player update skipped because the physics system or allocator is unavailable.");
-		return;
+		return false;
+	}
+
+	const DirectX::XMFLOAT3 cameraPosition = camera.GetPosition();
+	if (!IsFinite(cameraPosition))
+	{
+		LOG_ERROR("Player update skipped because the camera position is not finite.");
+		camera.SetPosition({ PlayerSpawnPosition.x, PlayerSpawnPosition.y + m_settings.eyeHeight, PlayerSpawnPosition.z });
 	}
 
 	const DirectX::XMVECTOR cameraForward = camera.GetForwardVector();
@@ -124,6 +169,11 @@ void PlayerController::Update(
 	DirectX::XMFLOAT3 rightVector{};
 	DirectX::XMStoreFloat3(&forwardVector, cameraForward);
 	DirectX::XMStoreFloat3(&rightVector, cameraRight);
+	if (!IsFinite(forwardVector) || !IsFinite(rightVector))
+	{
+		LOG_ERROR("Player update skipped because the camera movement vectors are not finite.");
+		return false;
+	}
 	DirectX::XMFLOAT3 movement{};
 	if (forward) { movement.x += forwardVector.x; movement.z += forwardVector.z; }
 	if (backward) { movement.x -= forwardVector.x; movement.z -= forwardVector.z; }
@@ -152,7 +202,12 @@ void PlayerController::Update(
 	}
 	else
 	{
-		m_verticalVelocity += m_settings.gravity * deltaTime;
+		m_verticalVelocity += m_settings.gravity * safeDeltaTime;
+	}
+
+	if (!std::isfinite(m_verticalVelocity))
+	{
+		return recoverFromFall();
 	}
 
 	character.SetMaxSlopeAngle(JPH::DegreesToRadians(std::clamp(m_settings.maxSlopeAngle, 0.0f, 89.0f)));
@@ -161,7 +216,7 @@ void PlayerController::Update(
 	updateSettings.mWalkStairsStepUp = JPH::Vec3(0.0f, std::max(m_settings.stepUpHeight, 0.0f), 0.0f);
 
 	character.ExtendedUpdate(
-		deltaTime,
+		safeDeltaTime,
 		JPH::Vec3(0.0f, m_settings.gravity, 0.0f),
 		updateSettings,
 		system->GetDefaultBroadPhaseLayerFilter(JPH::ObjectLayer(1)),
@@ -169,6 +224,13 @@ void PlayerController::Update(
 		JPH::BodyFilter{},
 		JPH::ShapeFilter{},
 		*allocator);
+
+	const DirectX::XMFLOAT3 updatedPosition = GetPosition();
+	if (!IsFinite(updatedPosition) || updatedPosition.y < PlayerKillHeight
+		|| !std::isfinite(m_verticalVelocity))
+	{
+		return recoverFromFall();
+	}
 
 	const bool nowGrounded = character.GetGroundState() == JPH::CharacterBase::EGroundState::OnGround;
 	if (!m_groundStateInitialized || nowGrounded != m_previousGrounded)
@@ -185,7 +247,7 @@ void PlayerController::Update(
 	if (nowGrounded && movementLength > 0.0f)
 	{
 		const float footstepInterval = sprint ? 0.34f : 0.52f;
-		m_footstepTimer -= deltaTime;
+		m_footstepTimer -= safeDeltaTime;
 		if (m_footstepTimer <= 0.0f)
 		{
 			std::uniform_real_distribution<float> pitchDistribution(0.92f, 1.08f);
@@ -198,12 +260,23 @@ void PlayerController::Update(
 		m_footstepTimer = 0.0f;
 	}
 	SyncCamera(camera);
+	return false;
 }
 
 void PlayerController::SyncCamera(Camera& camera) const
 {
 	DirectX::XMFLOAT3 eyePosition = GetPosition();
+	if (!IsFinite(eyePosition) || !std::isfinite(m_settings.eyeHeight))
+	{
+		LOG_ERROR("Player camera sync skipped because the player position or eye height is not finite.");
+		return;
+	}
 	eyePosition.y += m_settings.eyeHeight;
+	if (!IsFinite(eyePosition))
+	{
+		LOG_ERROR("Player camera sync skipped because the eye position is not finite.");
+		return;
+	}
 	camera.SetPosition(eyePosition);
 }
 

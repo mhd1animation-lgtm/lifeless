@@ -75,6 +75,18 @@ namespace
 		Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> metallicRoughnessLinear;
 	};
 
+	struct FallbackTextureCache final
+	{
+		std::mutex mutex;
+		std::unordered_map<ID3D11Device*, FallbackTextures> textures;
+	};
+
+	FallbackTextureCache& GetFallbackTextureCache()
+	{
+		static FallbackTextureCache cache;
+		return cache;
+	}
+
 	enum class FallbackTextureKind
 	{
 		WhiteSrgb,
@@ -91,11 +103,10 @@ namespace
 			throw std::invalid_argument("Creating a fallback texture requires a Direct3D device.");
 		}
 
-		static std::mutex cacheMutex;
-		static std::unordered_map<ID3D11Device*, FallbackTextures> cache;
-		std::lock_guard<std::mutex> lock(cacheMutex);
-		auto existing = cache.find(device);
-		if (existing == cache.end())
+		FallbackTextureCache& cache = GetFallbackTextureCache();
+		std::lock_guard<std::mutex> lock(cache.mutex);
+		auto existing = cache.textures.find(device);
+		if (existing == cache.textures.end())
 		{
 			constexpr std::array<unsigned char, 4> whitePixel{ 255, 255, 255, 255 };
 			constexpr std::array<unsigned char, 4> flatNormalPixel{ 128, 128, 255, 255 };
@@ -104,7 +115,7 @@ namespace
 			textures.whiteSrgb = CreateTextureFromRgba(device, whitePixel.data(), 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
 			textures.flatNormalLinear = CreateTextureFromRgba(device, flatNormalPixel.data(), 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM);
 			textures.metallicRoughnessLinear = CreateTextureFromRgba(device, whitePixel.data(), 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM);
-			existing = cache.emplace(device, std::move(textures)).first;
+			existing = cache.textures.emplace(device, std::move(textures)).first;
 		}
 
 		switch (kind)
@@ -123,6 +134,13 @@ namespace
 
 namespace TextureLoader
 {
+	void ClearFallbackTextureCache() noexcept
+	{
+		FallbackTextureCache& cache = GetFallbackTextureCache();
+		std::lock_guard<std::mutex> lock(cache.mutex);
+		cache.textures.clear();
+	}
+
 	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> CreateFromMemory(
 		ID3D11Device* device,
 		const unsigned char* imageBytes,

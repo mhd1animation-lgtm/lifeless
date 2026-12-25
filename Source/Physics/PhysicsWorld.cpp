@@ -195,7 +195,7 @@ void PhysicsWorld::Shutdown() noexcept
 		JPH::BodyInterface& bodyInterface = m_impl->physicsSystem.GetBodyInterface();
 		for (JPH::BodyID bodyId : m_impl->bodies)
 		{
-			if (bodyId.IsInvalid())
+			if (bodyId.IsInvalid() || !bodyInterface.IsAdded(bodyId))
 			{
 				continue;
 			}
@@ -224,7 +224,7 @@ JPH::TempAllocator* PhysicsWorld::GetTempAllocator() noexcept
 
 void PhysicsWorld::Step(float deltaTime)
 {
-	if (!m_initialized)
+	if (!m_initialized || !std::isfinite(deltaTime) || deltaTime <= 0.0f)
 	{
 		return;
 	}
@@ -466,31 +466,51 @@ bool PhysicsWorld::GetBodyTransform(uint32_t bodyId, DirectX::XMFLOAT3& outPosit
 		return false;
 	}
 
+	const JPH::BodyID id = FromUint32(bodyId);
+	const JPH::BodyInterface& bodyInterface = m_impl->physicsSystem.GetBodyInterface();
+	if (!bodyInterface.IsAdded(id))
+	{
+		return false;
+	}
+
 	JPH::RVec3 position;
 	JPH::Quat rotation;
-	m_impl->physicsSystem.GetBodyInterface().GetPositionAndRotation(FromUint32(bodyId), position, rotation);
+	bodyInterface.GetPositionAndRotation(id, position, rotation);
 	const JPH::Vec3 eulerRadians = rotation.GetEulerAngles();
-	outPosition = ToFloat3(position);
-	outRotationDegrees = {
+	const DirectX::XMFLOAT3 bodyPosition = ToFloat3(position);
+	const DirectX::XMFLOAT3 bodyRotation{
 		DirectX::XMConvertToDegrees(eulerRadians.GetX()),
 		DirectX::XMConvertToDegrees(eulerRadians.GetY()),
 		DirectX::XMConvertToDegrees(eulerRadians.GetZ())};
+	if (!std::isfinite(bodyPosition.x) || !std::isfinite(bodyPosition.y) || !std::isfinite(bodyPosition.z)
+		|| !std::isfinite(bodyRotation.x) || !std::isfinite(bodyRotation.y) || !std::isfinite(bodyRotation.z))
+	{
+		return false;
+	}
+	outPosition = bodyPosition;
+	outRotationDegrees = bodyRotation;
 	return true;
 }
 
 bool PhysicsWorld::SetBodyTransform(uint32_t bodyId, const DirectX::XMFLOAT3& position, const DirectX::XMFLOAT3& rotationDegrees)
 {
-	if (!m_initialized || bodyId == 0xFFFFFFFFu)
+	if (!m_initialized || bodyId == 0xFFFFFFFFu
+		|| !std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z)
+		|| !std::isfinite(rotationDegrees.x) || !std::isfinite(rotationDegrees.y) || !std::isfinite(rotationDegrees.z))
 	{
 		return false;
 	}
 
 	JPH::BodyInterface& bodyInterface = m_impl->physicsSystem.GetBodyInterface();
+	const JPH::BodyID id = FromUint32(bodyId);
+	if (!bodyInterface.IsAdded(id))
+	{
+		return false;
+	}
 	const JPH::Quat rotation = JPH::Quat::sEulerAngles(JPH::Vec3(
 		DirectX::XMConvertToRadians(rotationDegrees.x),
 		DirectX::XMConvertToRadians(rotationDegrees.y),
 		DirectX::XMConvertToRadians(rotationDegrees.z)));
-	const JPH::BodyID id = FromUint32(bodyId);
 	bodyInterface.SetPositionAndRotation(id, JPH::RVec3(position.x, position.y, position.z), rotation, JPH::EActivation::Activate);
 	bodyInterface.SetLinearAndAngularVelocity(id, JPH::Vec3::sZero(), JPH::Vec3::sZero());
 	return true;
@@ -521,14 +541,20 @@ bool PhysicsWorld::SetBodyHorizontalVelocity(uint32_t bodyId, float velocityX, f
 
 bool PhysicsWorld::AddImpulse(uint32_t bodyId, const DirectX::XMFLOAT3& impulse)
 {
-	if (!m_initialized || bodyId == 0xFFFFFFFFu)
+	if (!m_initialized || bodyId == 0xFFFFFFFFu
+		|| !std::isfinite(impulse.x) || !std::isfinite(impulse.y) || !std::isfinite(impulse.z))
 	{
 		return false;
 	}
 
 	JPH::BodyInterface& bodyInterface = m_impl->physicsSystem.GetBodyInterface();
-	bodyInterface.AddImpulse(FromUint32(bodyId), JPH::Vec3(impulse.x, impulse.y, impulse.z));
-	bodyInterface.ActivateBody(FromUint32(bodyId));
+	const JPH::BodyID id = FromUint32(bodyId);
+	if (!bodyInterface.IsAdded(id))
+	{
+		return false;
+	}
+	bodyInterface.AddImpulse(id, JPH::Vec3(impulse.x, impulse.y, impulse.z));
+	bodyInterface.ActivateBody(id);
 	return true;
 }
 
@@ -543,6 +569,14 @@ bool PhysicsWorld::RemoveBody(uint32_t bodyId)
 	JPH::BodyInterface& bodyInterface = m_impl->physicsSystem.GetBodyInterface();
 	if (!bodyInterface.IsAdded(id))
 	{
+		m_impl->bodies.erase(
+			std::remove(m_impl->bodies.begin(), m_impl->bodies.end(), id),
+			m_impl->bodies.end());
+		if (id == m_impl->characterBodyId)
+		{
+			m_impl->characterBodyId = JPH::BodyID();
+			m_impl->characterHeight = 0.0f;
+		}
 		return false;
 	}
 

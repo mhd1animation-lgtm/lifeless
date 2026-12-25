@@ -21,10 +21,10 @@ public:
 		const DirectX::XMFLOAT3& playerPosition,
 		Health& playerHealth);
 	void TakeDamage(Scene& scene, int amount);
+	void ResetToSpawn(Scene& scene);
 	std::uint32_t GetPhysicsBodyId() const noexcept;
 
 private:
-	void ResetToSpawn(Scene& scene);
 	void SetVisible(Scene& scene, bool visible) const;
 
 	PhysicsWorld& m_physicsWorld;

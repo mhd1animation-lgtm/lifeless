@@ -431,6 +431,7 @@ namespace DebugUI
 		{
 			throw std::runtime_error("Failed to create the Dear ImGui context.");
 		}
+		IMGUI_CHECKVERSION();
 		ApplyPetroleumBlueStyle();
 
 		if (!ImGui_ImplWin32_Init(window.GetHWND()))

@@ -38,7 +38,12 @@ Camera::Camera(float aspectRatio)
 
 void Camera::Update(float deltaTime, const Input& input, bool allowMouseLook, bool allowMovement) noexcept
 {
-	const float safeDeltaTime = std::max(deltaTime, 0.0f);
+	if (!std::isfinite(deltaTime) || !std::isfinite(m_yaw) || !std::isfinite(m_pitch)
+		|| !std::isfinite(m_position.x) || !std::isfinite(m_position.y) || !std::isfinite(m_position.z))
+	{
+		return;
+	}
+	const float safeDeltaTime = std::clamp(deltaTime, 0.0f, 0.1f);
 
 	if (allowMouseLook && input.IsCursorLocked())
 	{
@@ -82,7 +87,12 @@ void Camera::Update(float deltaTime, const Input& input, bool allowMouseLook, bo
 
 		movement = DirectX::XMVectorScale(movement, speed * safeDeltaTime);
 		const DirectX::XMVECTOR position = DirectX::XMLoadFloat3(&m_position);
-		DirectX::XMStoreFloat3(&m_position, DirectX::XMVectorAdd(position, movement));
+		DirectX::XMFLOAT3 nextPosition{};
+		DirectX::XMStoreFloat3(&nextPosition, DirectX::XMVectorAdd(position, movement));
+		if (std::isfinite(nextPosition.x) && std::isfinite(nextPosition.y) && std::isfinite(nextPosition.z))
+		{
+			m_position = nextPosition;
+		}
 	}
 }
 
@@ -137,7 +147,10 @@ const DirectX::XMFLOAT3& Camera::GetPosition() const noexcept
 
 void Camera::SetPosition(const DirectX::XMFLOAT3& position) noexcept
 {
-	m_position = position;
+	if (std::isfinite(position.x) && std::isfinite(position.y) && std::isfinite(position.z))
+	{
+		m_position = position;
+	}
 }
 
 void Camera::LookAt(const DirectX::XMFLOAT3& target)

@@ -39,7 +39,7 @@ public:
 	PlayerController(const PlayerController&) = delete;
 	PlayerController& operator=(const PlayerController&) = delete;
 
-	void Update(float deltaTime, Camera& camera, bool forward, bool backward, bool left, bool right, bool sprint, bool jump);
+	bool Update(float deltaTime, Camera& camera, bool forward, bool backward, bool left, bool right, bool sprint, bool jump);
 	void SyncCamera(Camera& camera) const;
 	bool SetPosition(const DirectX::XMFLOAT3& position);
 	DirectX::XMFLOAT3 GetPosition() const;

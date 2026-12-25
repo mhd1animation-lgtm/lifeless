@@ -41,7 +41,8 @@ void Enemy::Update(
 	const DirectX::XMFLOAT3& playerPosition,
 	Health& playerHealth)
 {
-	if (!std::isfinite(deltaTime) || deltaTime <= 0.0f)
+	if (!std::isfinite(deltaTime) || deltaTime <= 0.0f
+		|| !std::isfinite(playerPosition.x) || !std::isfinite(playerPosition.y) || !std::isfinite(playerPosition.z))
 	{
 		return;
 	}
@@ -77,6 +78,11 @@ void Enemy::Update(
 	const float deltaX = playerPosition.x - enemyPosition.x;
 	const float deltaZ = playerPosition.z - enemyPosition.z;
 	const float distance = std::sqrt(deltaX * deltaX + deltaZ * deltaZ);
+	if (!std::isfinite(distance))
+	{
+		m_physicsWorld.SetBodyHorizontalVelocity(m_physicsBodyId, 0.0f, 0.0f);
+		return;
+	}
 	if (distance > 1.5f)
 	{
 		m_physicsWorld.SetBodyHorizontalVelocity(
@@ -92,11 +98,6 @@ void Enemy::Update(
 	{
 		playerHealth.TakeDamage(10);
 		m_attackCooldown = 1.0f;
-		if (playerHealth.IsDead())
-		{
-			playerHealth.Reset();
-			ResetToSpawn(scene);
-		}
 	}
 }
 

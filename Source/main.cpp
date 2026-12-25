@@ -4,6 +4,7 @@
 #include "Core/Time.h"
 #include "Core/Window.h"
 #include "Assets/ModelLoader.h"
+#include "Assets/TextureLoader.h"
 #include "Renderer/Camera.h"
 #include "Renderer/DX11Context.h"
 #include "Renderer/Shader.h"
@@ -18,6 +19,7 @@
 #include <DirectXMath.h>
 #include <imgui.h>
 #include <d3d11.h>
+#include <d3d11sdklayers.h>
 #include <wrl/client.h>
 
 #include <algorithm>
@@ -61,6 +63,26 @@ namespace
 	};
 	static_assert(sizeof(MaterialLightingBuffer) % 16 == 0);
 
+	bool IsFinite(const DirectX::XMFLOAT3& value) noexcept
+	{
+		return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
+	}
+
+	bool IsFinite(const DirectX::XMFLOAT4X4& value) noexcept
+	{
+		for (const auto& row : value.m)
+		{
+			for (const float component : row)
+			{
+				if (!std::isfinite(component))
+				{
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
 	struct LoggerShutdownGuard final
 	{
 		~LoggerShutdownGuard()
@@ -74,6 +96,38 @@ namespace
 		~DebugUIShutdownGuard()
 		{
 			DebugUI::Shutdown();
+		}
+	};
+
+	struct DX11ContextShutdownGuard final
+	{
+		DX11Context& graphics;
+		~DX11ContextShutdownGuard()
+		{
+			graphics.Shutdown();
+		}
+	};
+
+	struct SceneResourceShutdownGuard final
+	{
+		Scene& scene;
+		ID3D11Device* device;
+		ID3D11DeviceContext* context;
+
+		~SceneResourceShutdownGuard()
+		{
+			DebugUI::Shutdown();
+			scene.Clear();
+			TextureLoader::ClearFallbackTextureCache();
+			context->ClearState();
+			context->Flush();
+
+			Microsoft::WRL::ComPtr<ID3D11Debug> debugDevice;
+			if (SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(debugDevice.GetAddressOf()))))
+			{
+				debugDevice->ReportLiveDeviceObjects(
+					D3D11_RLDO_DETAIL | D3D11_RLDO_IGNORE_INTERNAL);
+			}
 		}
 	};
 
@@ -119,12 +173,15 @@ int main()
 		Window window(1280, 720, L"lifeless");
 		DX11Context graphics;
 		graphics.Initialize(window.GetHWND(), window.GetWidth(), window.GetHeight());
+		DX11ContextShutdownGuard graphicsShutdownGuard{ graphics };
 		LOG_INFO("D3D11 device ready.");
 		DebugUI::Init(window, graphics);
 		DebugUIShutdownGuard debugUIShutdownGuard;
 
 		ID3D11Device* device = graphics.GetDevice();
 		ID3D11DeviceContext* context = graphics.GetDeviceContext();
+		Scene scene(device);
+		SceneResourceShutdownGuard sceneResourceShutdownGuard{ scene, device, context };
 		Shader shader;
 		shader.Initialize(device, L"Shaders\\BasicColor.hlsl");
 		Shader shadowDepthShader;
@@ -303,7 +360,6 @@ int main()
 		DebugUI::SceneSettings sceneSettings;
 		Time time;
 		Input& input = window.GetInput();
-		Scene scene(device);
 		PhysicsWorld physicsWorld;
 		physicsWorld.CreateStaticBox({ 0.0f, -0.5f, 0.0f }, { 50.0f, 0.5f, 50.0f });
 		PlayerController playerController(physicsWorld, audioEngine);
@@ -364,21 +420,42 @@ int main()
 
 		Transform centerTransform;
 		centerTransform.position = { 0.0f, 5.0f, 0.0f };
-		Entity& centerEntity = scene.AddEntity("King_Center", sharedModel, centerTransform);
-		attachPhysicsBody(centerEntity);
+		scene.AddEntity("King_Center", sharedModel, centerTransform);
+		attachPhysicsBody(scene.GetEntities().back());
 
 		Transform leftTransform;
 		leftTransform.position = { -2.5f, 4.0f, 1.5f };
 		leftTransform.rotation.y = -15.0f;
-		Entity& leftEntity = scene.AddEntity("King_Left", sharedModel, leftTransform);
-		attachPhysicsBody(leftEntity);
+		scene.AddEntity("King_Left", sharedModel, leftTransform);
+		attachPhysicsBody(scene.GetEntities().back());
 
 		Transform rightTransform;
 		rightTransform.position = { 2.5f, 3.0f, -1.0f };
 		rightTransform.scale = { 0.9f, 0.9f, 0.9f };
-		Entity& rightEntity = scene.AddEntity("King_Right", sharedModel, rightTransform);
-		attachPhysicsBody(rightEntity);
+		scene.AddEntity("King_Right", sharedModel, rightTransform);
+		attachPhysicsBody(scene.GetEntities().back());
 		Enemy enemy(scene, physicsWorld, { 0.0f, 1.0f, 0.0f });
+		const auto restoreInitialEntityTransform = [&](const char* name, const Transform& transform)
+		{
+			const auto entity = std::find_if(
+				scene.GetEntities().begin(),
+				scene.GetEntities().end(),
+				[name](const Entity& candidate) { return candidate.name == name; });
+			if (entity == scene.GetEntities().end())
+			{
+				return;
+			}
+
+			entity->transform = transform;
+			if (entity->hasPhysics
+				&& !physicsWorld.SetBodyTransform(
+					entity->physicsBodyId,
+					entity->GetPhysicsBodyPosition(),
+					entity->transform.rotation))
+			{
+				throw std::runtime_error("Scene respawn failed because an entity physics body could not be repositioned.");
+			}
+		};
 		LOG_INFO("Scene loaded with {} entities.", scene.GetEntities().size());
 
 		const std::size_t meshCount = sharedModel ? sharedModel->meshes.size() : 1;
@@ -437,6 +514,11 @@ int main()
 			DirectX::XMStoreFloat4x4(
 				&transforms.lightWorldViewProj,
 				DirectX::XMMatrixTranspose(objectWorld * lightViewProjection));
+			if (!IsFinite(transforms.worldViewProjection) || !IsFinite(transforms.world)
+				|| !IsFinite(transforms.lightWorldViewProj))
+			{
+				throw std::runtime_error("Refusing to upload non-finite camera or shadow transform matrices.");
+			}
 			context->UpdateSubresource(transformBuffer.Get(), 0, nullptr, &transforms, 0, 0);
 		};
 
@@ -555,6 +637,7 @@ int main()
 				renderHeight = height;
 			}
 
+			bool playerFell = false;
 			if (physicsSettings.simulatePhysics || controlMode == ControlMode::FPS)
 			{
 				physicsWorld.Step(time.GetDeltaTime());
@@ -564,7 +647,7 @@ int main()
 						&& !imguiIO.WantCaptureMouse && !imguiIO.WantCaptureKeyboard;
 					const bool sprint = acceptInput
 						&& (input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_SHIFT));
-					playerController.Update(
+					playerFell = playerController.Update(
 						time.GetDeltaTime(),
 						camera,
 						acceptInput && input.IsKeyDown('W'),
@@ -573,6 +656,11 @@ int main()
 						acceptInput && input.IsKeyDown('D'),
 						sprint,
 						acceptInput && input.IsKeyPressed(VK_SPACE));
+
+					if (playerFell)
+					{
+						playerHealth.TakeDamage(playerHealth.current);
+					}
 				}
 				for (Entity& entity : scene.GetEntities())
 				{
@@ -593,6 +681,21 @@ int main()
 				controlMode == ControlMode::FPS,
 				playerController.GetPosition(),
 				playerHealth);
+			if (playerHealth.IsDead())
+			{
+				if (!playerController.SetPosition({ 0.0f, 1.0f, 5.0f }))
+				{
+					throw std::runtime_error("Player respawn failed because the physics character could not be repositioned.");
+				}
+				playerController.SyncCamera(camera);
+
+				restoreInitialEntityTransform("King_Center", centerTransform);
+				restoreInitialEntityTransform("King_Left", leftTransform);
+				restoreInitialEntityTransform("King_Right", rightTransform);
+				enemy.ResetToSpawn(scene);
+				playerHealth.Reset();
+				LOG_WARN("Player died and the level was reset.");
+			}
 
 			RaycastHit targetHit;
 			Entity* targetedEntity = nullptr;
@@ -657,6 +760,11 @@ int main()
 				}
 			}
 
+			if (!IsFinite(camera.GetPosition()))
+			{
+				LOG_ERROR("Camera position became non-finite; restoring a safe render position.");
+				camera.SetPosition({ 0.0f, 2.65f, 5.0f });
+			}
 			const DirectX::XMMATRIX viewProjection = camera.GetViewProjectionMatrix();
 			const DirectX::XMFLOAT3 lightDirectionValues{
 				sceneSettings.lightDirection[0],
@@ -664,7 +772,10 @@ int main()
 				sceneSettings.lightDirection[2]
 			};
 			DirectX::XMVECTOR lightDirection = DirectX::XMLoadFloat3(&lightDirectionValues);
-			if (DirectX::XMVectorGetX(DirectX::XMVector3LengthSq(lightDirection)) < 1.0e-8f)
+			const float lightDirectionLengthSq = DirectX::XMVectorGetX(DirectX::XMVector3LengthSq(lightDirection));
+			if (!std::isfinite(lightDirectionValues.x) || !std::isfinite(lightDirectionValues.y)
+				|| !std::isfinite(lightDirectionValues.z) || !std::isfinite(lightDirectionLengthSq)
+				|| lightDirectionLengthSq < 1.0e-8f)
 			{
 				lightDirection = DirectX::XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
 			}
@@ -673,10 +784,15 @@ int main()
 			const DirectX::XMVECTOR lightUp = std::abs(DirectX::XMVectorGetX(DirectX::XMVector3Dot(lightDirection, worldUp))) > 0.99f
 				? DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f)
 				: worldUp;
-			const float shadowDistance = sceneSettings.shadowDistance;
+			const float shadowDistance = std::isfinite(sceneSettings.shadowDistance)
+				? std::clamp(sceneSettings.shadowDistance, 15.0f, 50.0f)
+				: 30.0f;
 			const float shadowTexelSize = 2.0f * shadowDistance / static_cast<float>(shadowMapSize);
-			const DirectX::XMVECTOR shadowTarget = DirectX::XMVectorSetY(
-				DirectX::XMLoadFloat3(&camera.GetPosition()),
+			const DirectX::XMFLOAT3& cameraPosition = camera.GetPosition();
+			const DirectX::XMVECTOR shadowTarget = DirectX::XMVectorSet(
+				std::clamp(cameraPosition.x, -1000000.0f, 1000000.0f),
+				0.0f,
+				std::clamp(cameraPosition.z, -1000000.0f, 1000000.0f),
 				0.0f);
 			const DirectX::XMVECTOR lightForward = DirectX::XMVectorNegate(lightDirection);
 			const DirectX::XMVECTOR lightRight = DirectX::XMVector3Normalize(DirectX::XMVector3Cross(lightUp, lightForward));
