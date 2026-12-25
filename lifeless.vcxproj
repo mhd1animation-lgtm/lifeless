@@ -104,6 +104,7 @@
     <ClInclude Include="Source\Core\Time.h" />
     <ClInclude Include="Source\Core\Window.h" />
     <ClInclude Include="Source\Game\Enemy.h" />
+    <ClInclude Include="Source\Game\GameState.h" />
     <ClInclude Include="Source\Game\Health.h" />
     <ClInclude Include="Source\Physics\PhysicsWorld.h" />
     <ClInclude Include="Source\Player\PlayerController.h" />

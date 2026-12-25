@@ -374,6 +374,7 @@ int main()
 		LOG_INFO("Physics world ready.");
 		DebugUI::PhysicsSettings physicsSettings;
 		DebugUI::InteractionSettings interactionSettings;
+		GameState currentGameState = GameState::MainMenu;
 		ControlMode controlMode = ControlMode::FreeFly;
 		const std::filesystem::path modelPath = "Assets/test_model.glb";
 		std::shared_ptr<Model> sharedModel = scene.LoadModel("primitive:cube");
@@ -472,6 +473,124 @@ int main()
 		float shotCooldown = 0.0f;
 		input.SetCursorLocked(false, window.GetHWND());
 
+		const auto loadFirstLevel = [&]()
+		{
+			SceneSerializer::SceneSettings loadedSettings;
+			loadedSettings.playerSpawn = playerController.GetPosition();
+			loadedSettings.lightDirection = { sceneSettings.lightDirection[0], sceneSettings.lightDirection[1], sceneSettings.lightDirection[2] };
+			loadedSettings.lightColor = { sceneSettings.lightColor[0], sceneSettings.lightColor[1], sceneSettings.lightColor[2] };
+			loadedSettings.lightIntensity = sceneSettings.lightIntensity;
+			loadedSettings.ambientIntensity = sceneSettings.ambientIntensity;
+			loadedSettings.iblIntensity = sceneSettings.iblIntensity;
+			loadedSettings.enableShadows = sceneSettings.enableShadows;
+			loadedSettings.shadowBias = sceneSettings.shadowBias;
+			loadedSettings.shadowDistance = sceneSettings.shadowDistance;
+			loadedSettings.enableSkybox = sceneSettings.enableSkybox;
+			loadedSettings.useNormalMap = sceneSettings.useNormalMap;
+			loadedSettings.gravity = playerController.GetSettings().gravity;
+			loadedSettings.eyeHeight = playerController.GetSettings().eyeHeight;
+			loadedSettings.interactDistance = interactionSettings.interactDistance;
+			loadedSettings.impulseStrength = interactionSettings.impulseStrength;
+			loadedSettings.masterVolume = audioEngine.GetMasterVolume();
+			loadedSettings.mute = audioEngine.IsMuted();
+			loadedSettings.simulatePhysics = physicsSettings.simulatePhysics;
+			loadedSettings.clearColor = { sceneSettings.clearColor[0], sceneSettings.clearColor[1], sceneSettings.clearColor[2], sceneSettings.clearColor[3] };
+			if (!SceneSerializer::LoadScene(scene, physicsWorld, "Assets/Scenes/default_scene.json", loadedSettings))
+			{
+				return false;
+			}
+
+			sceneSettings.lightDirection[0] = loadedSettings.lightDirection.x;
+			sceneSettings.lightDirection[1] = loadedSettings.lightDirection.y;
+			sceneSettings.lightDirection[2] = loadedSettings.lightDirection.z;
+			sceneSettings.lightColor[0] = loadedSettings.lightColor.x;
+			sceneSettings.lightColor[1] = loadedSettings.lightColor.y;
+			sceneSettings.lightColor[2] = loadedSettings.lightColor.z;
+			sceneSettings.lightIntensity = loadedSettings.lightIntensity;
+			sceneSettings.ambientIntensity = loadedSettings.ambientIntensity;
+			sceneSettings.iblIntensity = loadedSettings.iblIntensity;
+			sceneSettings.enableShadows = loadedSettings.enableShadows;
+			sceneSettings.shadowBias = loadedSettings.shadowBias;
+			sceneSettings.shadowDistance = loadedSettings.shadowDistance;
+			sceneSettings.enableSkybox = loadedSettings.enableSkybox;
+			sceneSettings.useNormalMap = loadedSettings.useNormalMap;
+			sceneSettings.clearColor[0] = loadedSettings.clearColor.x;
+			sceneSettings.clearColor[1] = loadedSettings.clearColor.y;
+			sceneSettings.clearColor[2] = loadedSettings.clearColor.z;
+			sceneSettings.clearColor[3] = loadedSettings.clearColor.w;
+			playerController.GetSettings().gravity = loadedSettings.gravity;
+			playerController.GetSettings().eyeHeight = loadedSettings.eyeHeight;
+			interactionSettings.interactDistance = loadedSettings.interactDistance;
+			interactionSettings.impulseStrength = loadedSettings.impulseStrength;
+			audioEngine.SetMasterVolume(loadedSettings.masterVolume);
+			audioEngine.SetMuted(loadedSettings.mute);
+			physicsSettings.simulatePhysics = loadedSettings.simulatePhysics;
+			if (!playerController.SetPosition(loadedSettings.playerSpawn))
+			{
+				LOG_ERROR("Failed to place the player at the default scene spawn.");
+				return false;
+			}
+			playerController.SyncCamera(camera);
+			playerHealth.Reset();
+			return true;
+		};
+
+		const auto applyGameStateTransition = [&](GameState previousState)
+		{
+			switch (currentGameState)
+			{
+			case GameState::MainMenu:
+				cursorLocked = false;
+				input.SetCursorLocked(false, window.GetHWND());
+				if (DebugUI::IsConsoleOpen())
+				{
+					DebugUI::ToggleConsole();
+				}
+				consoleRestoreCursorLock = false;
+				if (controlMode == ControlMode::FPS)
+				{
+					DebugUI::ExitFpsMode(camera, playerController, controlMode);
+				}
+				break;
+			case GameState::Playing:
+				if (previousState == GameState::MainMenu)
+				{
+					if (!loadFirstLevel())
+					{
+						currentGameState = GameState::MainMenu;
+						cursorLocked = false;
+						input.SetCursorLocked(false, window.GetHWND());
+						return;
+					}
+					if (!DebugUI::EnterFpsMode(camera, playerController, controlMode))
+					{
+						currentGameState = GameState::MainMenu;
+						cursorLocked = false;
+						input.SetCursorLocked(false, window.GetHWND());
+						return;
+					}
+				}
+				cursorLocked = true;
+				input.SetCursorLocked(true, window.GetHWND());
+				break;
+			case GameState::Editor:
+				if (controlMode == ControlMode::FPS)
+				{
+					DebugUI::ExitFpsMode(camera, playerController, controlMode);
+				}
+				cursorLocked = false;
+				input.SetCursorLocked(false, window.GetHWND());
+				break;
+			case GameState::Paused:
+				cursorLocked = false;
+				input.SetCursorLocked(false, window.GetHWND());
+				break;
+			}
+			LOG_INFO("Game state changed to {}.", currentGameState == GameState::MainMenu ? "MainMenu"
+				: currentGameState == GameState::Playing ? "Playing"
+				: currentGameState == GameState::Editor ? "Editor" : "Paused");
+		};
+
 		const auto drawWithMaterial = [&](const Mesh& mesh)
 		{
 			const DirectX::XMFLOAT3& cameraPosition = camera.GetPosition();
@@ -538,20 +657,21 @@ int main()
 				continue;
 			}
 
+			const GameState stateBeforeInput = currentGameState;
 			const bool escapePressed = input.IsKeyPressed(VK_ESCAPE);
 			bool consoleClosedThisFrame = false;
-			if (input.IsKeyPressed(VK_OEM_3))
+			if (input.IsKeyPressed(VK_OEM_3) && currentGameState != GameState::MainMenu)
 			{
 				if (DebugUI::IsConsoleOpen())
 				{
 					DebugUI::ToggleConsole();
 					consoleClosedThisFrame = true;
-					cursorLocked = consoleRestoreCursorLock && controlMode == ControlMode::FPS;
+					cursorLocked = consoleRestoreCursorLock && currentGameState == GameState::Playing;
 					consoleRestoreCursorLock = false;
 				}
 				else
 				{
-					consoleRestoreCursorLock = controlMode == ControlMode::FPS && cursorLocked;
+					consoleRestoreCursorLock = currentGameState == GameState::Playing && cursorLocked;
 					DebugUI::ToggleConsole();
 				}
 			}
@@ -559,12 +679,33 @@ int main()
 			{
 				DebugUI::ToggleConsole();
 				consoleClosedThisFrame = true;
-				cursorLocked = consoleRestoreCursorLock && controlMode == ControlMode::FPS;
+				cursorLocked = consoleRestoreCursorLock && currentGameState == GameState::Playing;
 				consoleRestoreCursorLock = false;
+			}
+			else if (escapePressed)
+			{
+				if (currentGameState == GameState::Playing)
+				{
+					currentGameState = GameState::Paused;
+				}
+				else if (currentGameState == GameState::Paused)
+				{
+					currentGameState = GameState::Playing;
+				}
+				else if (currentGameState == GameState::Editor && controlMode == ControlMode::FPS)
+				{
+					DebugUI::ExitFpsMode(camera, playerController, controlMode);
+				}
+			}
+			if (currentGameState != stateBeforeInput)
+			{
+				applyGameStateTransition(stateBeforeInput);
 			}
 			const bool consoleOpen = DebugUI::IsConsoleOpen();
 
+			const GameState stateBeforeUI = currentGameState;
 			DebugUI::BeginFrame(
+				currentGameState,
 				audioEngine,
 				camera,
 				scene,
@@ -587,27 +728,24 @@ int main()
 				baseColorTextureCount,
 				normalTextureCount,
 				metallicRoughnessTextureCount);
-			const bool exitFpsRequested = escapePressed && !consoleClosedThisFrame && !consoleOpen
-				&& controlMode == ControlMode::FPS;
-			if (exitFpsRequested)
+			if (currentGameState != stateBeforeUI)
 			{
-				DebugUI::ExitFpsMode(camera, playerController, controlMode);
+				applyGameStateTransition(stateBeforeUI);
 			}
 			const ImGuiIO& imguiIO = ImGui::GetIO();
-			const bool unlockRequested = exitFpsRequested
-				|| (input.IsKeyPressed(VK_TAB) && !consoleOpen)
+			const bool unlockRequested = (input.IsKeyPressed(VK_TAB) && !consoleOpen)
 				|| (controlMode == ControlMode::FPS && imguiIO.WantCaptureKeyboard && !consoleClosedThisFrame);
 			const bool mousePressed = input.IsKeyPressed(VK_LBUTTON) || input.IsKeyPressed(VK_RBUTTON);
 			bool justLocked = false;
-			if (consoleOpen || unlockRequested)
+			if (currentGameState == GameState::MainMenu || currentGameState == GameState::Paused || consoleOpen || unlockRequested)
 			{
 				cursorLocked = false;
 			}
-			else if (controlMode == ControlMode::FreeFly && !unlockRequested)
+			else if (currentGameState == GameState::Editor && controlMode == ControlMode::FreeFly)
 			{
 				cursorLocked = input.IsKeyDown(VK_RBUTTON) && !imguiIO.WantCaptureMouse;
 			}
-			else if (controlMode == ControlMode::FPS && !cursorLocked && mousePressed && !imguiIO.WantCaptureMouse
+			else if (currentGameState == GameState::Playing && !cursorLocked && mousePressed && !imguiIO.WantCaptureMouse
 				&& IsInsideUnobstructedViewport(imguiIO.MousePos, *ImGui::GetMainViewport()))
 			{
 				cursorLocked = true;
@@ -621,8 +759,13 @@ int main()
 			{
 				input.SetCursorLocked(false, window.GetHWND());
 			}
-			const bool allowMouseLook = cursorLocked && !justLocked && !consoleOpen && !imguiIO.WantCaptureMouse;
-			camera.Update(time.GetDeltaTime(), input, allowMouseLook, !consoleOpen && controlMode == ControlMode::FreeFly);
+			const bool allowMouseLook = (currentGameState == GameState::Editor || currentGameState == GameState::Playing)
+				&& cursorLocked && !justLocked && !consoleOpen && !imguiIO.WantCaptureMouse;
+			if (currentGameState == GameState::Editor || currentGameState == GameState::Playing)
+			{
+				camera.Update(time.GetDeltaTime(), input, allowMouseLook,
+					currentGameState == GameState::Editor && !consoleOpen && controlMode == ControlMode::FreeFly);
+			}
 
 			if (width != renderWidth || height != renderHeight)
 			{
@@ -634,10 +777,12 @@ int main()
 
 			std::string deferredLevelLoad;
 			bool playerFell = false;
-			if (physicsSettings.simulatePhysics || controlMode == ControlMode::FPS)
+			const bool simulateWorld = currentGameState == GameState::Playing
+				|| (currentGameState == GameState::Editor && physicsSettings.simulatePhysics);
+			if (simulateWorld)
 			{
 				physicsWorld.Step(time.GetDeltaTime());
-				if (controlMode == ControlMode::FPS)
+				if (currentGameState == GameState::Playing && controlMode == ControlMode::FPS)
 				{
 					const bool acceptInput = cursorLocked && !consoleOpen
 						&& !imguiIO.WantCaptureMouse && !imguiIO.WantCaptureKeyboard;
@@ -673,6 +818,10 @@ int main()
 			}
 			for (const TriggerEvent& triggerEvent : physicsWorld.DrainTriggerEvents())
 			{
+				if (currentGameState != GameState::Playing)
+				{
+					continue;
+				}
 				if (triggerEvent.action == "KillPlayer")
 				{
 					playerHealth.TakeDamage(playerHealth.current);
@@ -690,13 +839,16 @@ int main()
 					deferredLevelLoad = triggerEvent.action.substr(std::string("LoadLevel:").size());
 				}
 			}
-			enemy.Update(
-				scene,
-				time.GetDeltaTime(),
-				controlMode == ControlMode::FPS,
-				playerController.GetPosition(),
-				playerHealth);
-			if (playerHealth.IsDead())
+			if (currentGameState == GameState::Playing)
+			{
+				enemy.Update(
+					scene,
+					time.GetDeltaTime(),
+					true,
+					playerController.GetPosition(),
+					playerHealth);
+			}
+			if (currentGameState == GameState::Playing && playerHealth.IsDead())
 			{
 				if (!playerController.SetPosition({ 0.0f, 1.0f, 5.0f }))
 				{
@@ -778,7 +930,7 @@ int main()
 			targetName.clear();
 			targetDistance = 0.0f;
 			targetIsDynamic = false;
-			if (controlMode == ControlMode::FPS)
+			if (currentGameState == GameState::Playing && controlMode == ControlMode::FPS)
 			{
 				DirectX::XMFLOAT3 forward{};
 				DirectX::XMStoreFloat3(&forward, camera.GetForwardVector());
@@ -802,8 +954,8 @@ int main()
 					}
 				}
 			}
-			const bool canInteract = controlMode == ControlMode::FPS && cursorLocked && !justLocked && !consoleOpen
-				&& !imguiIO.WantCaptureMouse;
+			const bool canInteract = currentGameState == GameState::Playing && controlMode == ControlMode::FPS
+				&& cursorLocked && !justLocked && !consoleOpen && !imguiIO.WantCaptureMouse;
 			if (canInteract && input.IsKeyPressed(VK_LBUTTON) && shotCooldown <= 0.0f)
 			{
 				shotCooldown = 0.25f;
@@ -976,7 +1128,7 @@ int main()
 				skybox.Render(context, camera, lightDirection);
 			}
 			debugRenderer.Clear();
-			if (showColliders && controlMode != ControlMode::FPS)
+			if (showColliders && currentGameState == GameState::Editor && controlMode != ControlMode::FPS)
 			{
 				const std::size_t selectedEntityIndex = DebugUI::GetSelectedEntityIndex();
 				const std::vector<Entity>& entities = scene.GetEntities();

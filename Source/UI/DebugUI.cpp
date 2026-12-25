@@ -432,6 +432,61 @@ namespace
 		return true;
 	}
 
+	void DrawGameStateOverlay(GameState& currentGameState)
+	{
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		const bool mainMenu = currentGameState == GameState::MainMenu;
+		const ImVec2 windowSize(360.0f, mainMenu ? 270.0f : 220.0f);
+		ImGui::SetNextWindowPos(
+			ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f,
+				viewport->WorkPos.y + viewport->WorkSize.y * 0.5f),
+			ImGuiCond_Always,
+			ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(windowSize, ImGuiCond_Always);
+		ImGui::SetNextWindowBgAlpha(0.97f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration
+			| ImGuiWindowFlags_NoMove
+			| ImGuiWindowFlags_NoSavedSettings;
+		ImGui::Begin(mainMenu ? "##MainMenuOverlay" : "##PauseOverlay", nullptr, flags);
+		ImGui::SetCursorPosY(mainMenu ? 34.0f : 22.0f);
+		ImGui::SetWindowFontScale(1.5f);
+		ImGui::SetCursorPosX((windowSize.x - ImGui::CalcTextSize("LIFELESS").x * 1.5f) * 0.5f);
+		ImGui::TextColored(ImVec4(0.40f, 0.78f, 0.82f, 1.0f), "LIFELESS");
+		ImGui::SetWindowFontScale(1.0f);
+		ImGui::Spacing();
+		ImGui::Separator();
+		ImGui::Spacing();
+		if (mainMenu)
+		{
+			if (ImGui::Button("Start Game", ImVec2(-FLT_MIN, 40.0f)))
+			{
+				currentGameState = GameState::Playing;
+			}
+			if (ImGui::Button("Open Editor", ImVec2(-FLT_MIN, 40.0f)))
+			{
+				currentGameState = GameState::Editor;
+			}
+		}
+		else
+		{
+			if (ImGui::Button("Resume", ImVec2(-FLT_MIN, 40.0f)))
+			{
+				currentGameState = GameState::Playing;
+			}
+			if (ImGui::Button("Main Menu", ImVec2(-FLT_MIN, 40.0f)))
+			{
+				currentGameState = GameState::MainMenu;
+			}
+		}
+		if (ImGui::Button("Quit", ImVec2(-FLT_MIN, 40.0f)))
+		{
+			PostQuitMessage(0);
+		}
+		ImGui::End();
+		ImGui::PopStyleVar();
+	}
+
 	void ApplyPetroleumBlueStyle()
 	{
 		ImGui::StyleColorsDark();
@@ -589,6 +644,7 @@ namespace DebugUI
 	}
 
 	void BeginFrame(
+		GameState& currentGameState,
 		AudioEngine& audioEngine,
 		Camera& camera,
 		Scene& scene,
@@ -610,7 +666,7 @@ namespace DebugUI
 		std::size_t triangleCount,
 		std::size_t baseColorTextureCount,
 		std::size_t normalTextureCount,
-		std::size_t metallicRoughnessTextureCount)
+		std::size_t			metallicRoughnessTextureCount)
 	{
 		if (!g_win32Initialized || !g_dx11Initialized)
 		{
@@ -639,6 +695,23 @@ namespace DebugUI
 		ImGui_ImplDX11_NewFrame();
 		ImGui_ImplWin32_NewFrame();
 		ImGui::NewFrame();
+
+		if (currentGameState != GameState::Editor)
+		{
+			const ImGuiViewport* stateViewport = ImGui::GetMainViewport();
+			if (currentGameState == GameState::MainMenu || currentGameState == GameState::Paused)
+			{
+				DrawGameStateOverlay(currentGameState);
+			}
+			if (g_consoleOpen && currentGameState != GameState::MainMenu)
+			{
+				DrawConsolePanel(
+					ImVec2(stateViewport->Pos.x, stateViewport->Pos.y + 38.0f),
+					ImVec2(stateViewport->Size.x, stateViewport->Size.y * 0.42f),
+					true);
+			}
+			return;
+		}
 
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
 		const ImVec2 origin = viewport->Pos;
@@ -1324,6 +1397,11 @@ namespace DebugUI
 				ImVec2(viewportSize.x, consoleHeight),
 				false);
 		}
+	}
+
+	bool EnterFpsMode(Camera& camera, PlayerController& playerController, ControlMode& controlMode)
+	{
+		return SetControlMode(camera, playerController, controlMode, ControlMode::FPS);
 	}
 
 	bool ExitFpsMode(Camera& camera, PlayerController& playerController, ControlMode& controlMode)

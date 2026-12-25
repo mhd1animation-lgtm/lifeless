@@ -8,6 +8,8 @@
 #endif
 #include <Windows.h>
 
+#include "../Game/GameState.h"
+
 #include <cstddef>
 #include <cstdint>
 
@@ -54,8 +56,10 @@ namespace DebugUI
 	void Shutdown() noexcept;
 	void ToggleConsole() noexcept;
 	bool IsConsoleOpen() noexcept;
+	bool EnterFpsMode(Camera& camera, PlayerController& playerController, ControlMode& controlMode);
 	bool ExitFpsMode(Camera& camera, PlayerController& playerController, ControlMode& controlMode);
 	void BeginFrame(
+		GameState& currentGameState,
 		AudioEngine& audioEngine,
 		Camera& camera,
 		Scene& scene,
