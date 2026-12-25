@@ -896,11 +896,11 @@ namespace DebugUI
 			{
 				Entity duplicate = entities[g_selectedEntityIndex];
 				duplicate.name += " Copy";
-				duplicate.hasPhysics = false;
-				duplicate.isStatic = false;
 				duplicate.physicsBodyId = 0xFFFFFFFFu;
+				SetEntityType(duplicate, duplicate.type);
 				scene.AddEntity(std::move(duplicate));
 				g_selectedEntityIndex = entities.size() - 1;
+				recreateEntityPhysics(entities.back());
 			}
 		}
 		if (ImGui::Button("+ Add Entity", ImVec2(-FLT_MIN, 0.0f)))

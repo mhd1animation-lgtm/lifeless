@@ -25,14 +25,14 @@
             "moveSpeed": 2.0,
             "name": "King_Center",
             "position": [
-                -4.707947254180908,
-                -1.0013580322265625e-05,
-                20.47856903076172
+                -8.850692749023438,
+                1.0152162313461304,
+                27.254213333129883
             ],
             "rotation": [
-                0.0005421070964075625,
-                -67.78824615478516,
-                1.2994513781450223e-05
+                -90.1926040649414,
+                7.217018127441406,
+                -0.04944551736116409
             ],
             "scale": [
                 1.0,
@@ -69,14 +69,14 @@
             "moveSpeed": 2.0,
             "name": "King_Left",
             "position": [
-                -13.863649368286133,
-                -7.152557373046875e-07,
-                -0.2734026610851288
+                -13.863680839538574,
+                -9.5367431640625e-07,
+                -0.27342715859413147
             ],
             "rotation": [
-                -2.4640074116177857e-05,
-                10.364900588989258,
-                -3.185202513122931e-05
+                3.12957345158793e-05,
+                10.364901542663574,
+                3.04767445413745e-06
             ],
             "scale": [
                 1.0,
@@ -113,14 +113,14 @@
             "moveSpeed": 2.0,
             "name": "King_Right",
             "position": [
-                12.928725242614746,
-                -4.76837158203125e-07,
-                16.07758140563965
+                12.928685188293457,
+                -7.152557373046875e-07,
+                16.077577590942383
             ],
             "rotation": [
-                4.726868792204186e-05,
+                5.8511657698545605e-05,
                 38.68302536010742,
-                1.7730229956214316e-05
+                1.907045407278929e-05
             ],
             "scale": [
                 0.8999999761581421,
@@ -157,14 +157,14 @@
             "moveSpeed": 2.0,
             "name": "Enemy 4",
             "position": [
-                -0.9108948111534119,
-                0.4999927878379822,
-                20.520004272460938
+                -0.8616295456886292,
+                0.49998369812965393,
+                20.564844131469727
             ],
             "rotation": [
-                -9.542445695842616e-07,
-                -0.004903420805931091,
-                -0.0008258095476776361
+                0.020986421033740044,
+                -0.08091722428798676,
+                0.019150061532855034
             ],
             "scale": [
                 1.0,
@@ -193,7 +193,7 @@
                 0.0
             ],
             "damage": 10.0,
-            "hasPhysics": false,
+            "hasPhysics": true,
             "hasVisual": true,
             "health": 100.0,
             "isStatic": false,
@@ -201,14 +201,14 @@
             "moveSpeed": 2.0,
             "name": "King_Center Copy",
             "position": [
-                -4.707947254180908,
-                4.199999809265137,
-                20.47856903076172
+                -4.735633373260498,
+                -0.0063555240631103516,
+                20.452939987182617
             ],
             "rotation": [
-                0.0005421070964075625,
-                -67.78824615478516,
-                1.2994513781450223e-05
+                0.24385027587413788,
+                -68.32210540771484,
+                -0.4656175374984741
             ],
             "scale": [
                 1.0,
@@ -237,7 +237,7 @@
                 0.0
             ],
             "damage": 10.0,
-            "hasPhysics": false,
+            "hasPhysics": true,
             "hasVisual": true,
             "health": 100.0,
             "isStatic": false,
@@ -245,14 +245,278 @@
             "moveSpeed": 2.0,
             "name": "King_Center Copy Copy",
             "position": [
-                -3.009999990463257,
-                4.199999809265137,
-                20.47856903076172
+                -1.5374755859375,
+                0.9414091110229492,
+                17.500808715820313
             ],
             "rotation": [
-                0.0005421070964075625,
-                -67.78824615478516,
-                1.2994513781450223e-05
+                -88.47699737548828,
+                -76.95254516601563,
+                -1.5633420944213867
+            ],
+            "scale": [
+                1.0,
+                1.0,
+                1.0
+            ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "DynamicProp",
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "colliderHalfExtents": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "colliderOffset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "damage": 10.0,
+            "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
+            "isStatic": false,
+            "modelPath": "primitive:cube",
+            "moveSpeed": 2.0,
+            "name": "Enemy 4 Copy",
+            "position": [
+                -0.9409226179122925,
+                1.4950803518295288,
+                20.547548294067383
+            ],
+            "rotation": [
+                0.020779667422175407,
+                -0.13107731938362122,
+                0.014584372751414776
+            ],
+            "scale": [
+                1.0,
+                1.0,
+                1.0
+            ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "Enemy",
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "colliderHalfExtents": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "colliderOffset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "damage": 10.0,
+            "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
+            "isStatic": false,
+            "modelPath": "primitive:cube",
+            "moveSpeed": 2.0,
+            "name": "King_Center Copy",
+            "position": [
+                -7.569413185119629,
+                0.48200562596321106,
+                18.947919845581055
+            ],
+            "rotation": [
+                -0.6235445737838745,
+                -69.72927856445313,
+                0.664706289768219
+            ],
+            "scale": [
+                1.0,
+                1.0,
+                1.0
+            ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "DynamicProp",
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "colliderHalfExtents": [
+                1.0191946029663086,
+                2.3141837120056152,
+                1.0166347026824951
+            ],
+            "colliderOffset": [
+                0.0,
+                2.3141837120056152,
+                0.0
+            ],
+            "damage": 10.0,
+            "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
+            "isStatic": false,
+            "modelPath": "Assets\\test_model.glb",
+            "moveSpeed": 2.0,
+            "name": "King_Center Copy",
+            "position": [
+                -6.621613025665283,
+                0.9966346025466919,
+                33.10898971557617
+            ],
+            "rotation": [
+                -90.0,
+                7.086462020874023,
+                0.0
+            ],
+            "scale": [
+                1.0,
+                1.0,
+                1.0
+            ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "DynamicProp",
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "colliderHalfExtents": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "colliderOffset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "damage": 10.0,
+            "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
+            "isStatic": false,
+            "modelPath": "primitive:cube",
+            "moveSpeed": 2.0,
+            "name": "King_Center Copy Copy",
+            "position": [
+                -6.650080680847168,
+                0.4820050299167633,
+                18.608491897583008
+            ],
+            "rotation": [
+                -0.6233443021774292,
+                -69.7292709350586,
+                0.6644890308380127
+            ],
+            "scale": [
+                1.0,
+                1.0,
+                1.0
+            ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "DynamicProp",
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "colliderHalfExtents": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "colliderOffset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "damage": 10.0,
+            "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
+            "isStatic": true,
+            "modelPath": "primitive:cube",
+            "moveSpeed": 2.0,
+            "name": "StaticProp 11",
+            "position": [
+                -0.6305733323097229,
+                2.873629331588745,
+                6.084743022918701
+            ],
+            "rotation": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "scale": [
+                1.0,
+                1.0,
+                1.0
+            ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "StaticProp",
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "colliderHalfExtents": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "colliderOffset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "damage": 10.0,
+            "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
+            "isStatic": false,
+            "modelPath": "primitive:cube",
+            "moveSpeed": 2.0,
+            "name": "DynamicProp 12",
+            "position": [
+                0.27616292238235474,
+                0.49433067440986633,
+                1.1290481090545654
+            ],
+            "rotation": [
+                -0.000842221372295171,
+                -4.044698354022103e-09,
+                -0.0005575697869062424
             ],
             "scale": [
                 1.0,
@@ -281,8 +545,8 @@
         "iblIntensity": 0.699999988079071,
         "lightColor": [
             1.0,
-            0.9599999785423279,
-            0.8999999761581421
+            1.0,
+            0.9019607901573181
         ],
         "lightDirection": [
             -0.4000000059604645,
@@ -300,15 +564,15 @@
         "impulseStrength": 10.0,
         "interactDistance": 15.0,
         "playerSpawn": [
-            -2.3085877895355225,
-            7.450580596923828e-09,
-            -1.3327041864395142
+            -0.2918311357498169,
+            1.346723198890686,
+            4.117485523223877
         ]
     },
     "playerSpawn": [
-        -2.3085877895355225,
-        7.450580596923828e-09,
-        -1.3327041864395142
+        -0.2918311357498169,
+        1.346723198890686,
+        4.117485523223877
     ],
     "simulation": {
         "clearColor": [
