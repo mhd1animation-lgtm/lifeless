@@ -3,6 +3,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class AudioEngine;
@@ -28,6 +29,7 @@ namespace Console
 
 	void Register(std::string name, std::string description, CommandCallback callback);
 	bool Execute(const std::string& input);
+	std::vector<std::string> GetSuggestions(std::string_view prefix);
 	const std::map<std::string, Command>& GetCommands() noexcept;
 	const std::vector<std::string>& GetHistory() noexcept;
 

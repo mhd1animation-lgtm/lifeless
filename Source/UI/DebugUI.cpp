@@ -54,6 +54,61 @@ namespace
 		{
 			return data->EventChar == '`' || data->EventChar == '~' ? 1 : 0;
 		}
+		if (data->EventFlag == ImGuiInputTextFlags_CallbackCompletion)
+		{
+			const int cursorPosition = std::clamp(data->CursorPos, 0, data->BufTextLen);
+			int wordStart = cursorPosition;
+			while (wordStart > 0 && data->Buf[wordStart - 1] != ' ' && data->Buf[wordStart - 1] != '\t')
+			{
+				--wordStart;
+			}
+			int wordEnd = cursorPosition;
+			while (wordEnd < data->BufTextLen && data->Buf[wordEnd] != ' ' && data->Buf[wordEnd] != '\t')
+			{
+				++wordEnd;
+			}
+
+			const std::string prefix(data->Buf + wordStart, static_cast<std::size_t>(cursorPosition - wordStart));
+			const std::vector<std::string> suggestions = Console::GetSuggestions(prefix);
+			if (suggestions.size() == 1)
+			{
+				const std::string replacement = suggestions.front() + ' ';
+				data->DeleteChars(wordStart, wordEnd - wordStart);
+				data->InsertChars(wordStart, replacement.c_str());
+			}
+			else if (suggestions.size() > 1)
+			{
+				std::string commonPrefix = suggestions.front();
+				for (std::size_t index = 1; index < suggestions.size(); ++index)
+				{
+					std::size_t matchingCharacters = 0;
+					while (matchingCharacters < commonPrefix.size()
+						&& matchingCharacters < suggestions[index].size()
+						&& commonPrefix[matchingCharacters] == suggestions[index][matchingCharacters])
+					{
+						++matchingCharacters;
+					}
+					commonPrefix.resize(matchingCharacters);
+				}
+				if (commonPrefix.size() > prefix.size())
+				{
+					data->DeleteChars(wordStart, wordEnd - wordStart);
+					data->InsertChars(wordStart, commonPrefix.c_str());
+				}
+
+				std::string matchingCommands;
+				for (const std::string& suggestion : suggestions)
+				{
+					if (!matchingCommands.empty())
+					{
+						matchingCommands += ", ";
+					}
+					matchingCommands += suggestion;
+				}
+				LOG_INFO("Matches: {}", matchingCommands);
+			}
+			return 0;
+		}
 
 		const std::vector<std::string>& history = Console::GetHistory();
 		if (history.empty())
@@ -226,7 +281,8 @@ namespace
 			"Enter a command...",
 			g_commandInput,
 			sizeof(g_commandInput),
-			ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory | ImGuiInputTextFlags_CallbackCharFilter,
+			ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory
+				| ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackCharFilter,
 			CommandHistoryCallback);
 		if (commandSubmitted)
 		{

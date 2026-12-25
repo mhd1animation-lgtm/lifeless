@@ -7,6 +7,7 @@
 #include "../Scene/Scene.h"
 #include "../Scene/SceneSerializer.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <stdexcept>
@@ -115,6 +116,21 @@ namespace Console
 		tokens.erase(tokens.begin());
 		command->second.callback(tokens);
 		return true;
+	}
+
+	std::vector<std::string> GetSuggestions(std::string_view prefix)
+	{
+		const std::string normalizedPrefix = ToLower(std::string(prefix));
+		std::vector<std::string> suggestions;
+		for (const auto& [name, command] : g_commands)
+		{
+			if (name.compare(0, normalizedPrefix.size(), normalizedPrefix) == 0)
+			{
+				suggestions.push_back(name);
+			}
+		}
+		std::sort(suggestions.begin(), suggestions.end());
+		return suggestions;
 	}
 
 	const std::map<std::string, Command>& GetCommands() noexcept
