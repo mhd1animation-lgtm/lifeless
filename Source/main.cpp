@@ -10,6 +10,7 @@
 #include "Renderer/Shader.h"
 #include "Renderer/Skybox.h"
 #include "Scene/Scene.h"
+#include "Scene/SceneSerializer.h"
 #include "Physics/PhysicsWorld.h"
 #include "Game/Enemy.h"
 #include "Game/Health.h"
@@ -410,7 +411,7 @@ int main()
 					(boundsMin.y + boundsMax.y) * entity.transform.scale.y * 0.5f,
 					(boundsMin.z + boundsMax.z) * entity.transform.scale.z * 0.5f};
 			}
-			entity.hasPhysics = true;
+			SetEntityType(entity, EntityType::DynamicProp);
 			entity.physicsBodyId = physicsWorld.CreateDynamicBox(
 				entity.GetPhysicsBodyPosition(),
 				entity.colliderHalfExtents,
@@ -638,6 +639,7 @@ int main()
 				renderHeight = height;
 			}
 
+			std::string deferredLevelLoad;
 			bool playerFell = false;
 			if (physicsSettings.simulatePhysics || controlMode == ControlMode::FPS)
 			{
@@ -665,7 +667,7 @@ int main()
 				}
 				for (Entity& entity : scene.GetEntities())
 				{
-					if (entity.hasPhysics && !entity.isStatic)
+					if (entity.hasPhysics && (entity.type == EntityType::DynamicProp || entity.type == EntityType::Enemy))
 					{
 						DirectX::XMFLOAT3 bodyPosition{};
 						DirectX::XMFLOAT3 bodyRotation{};
@@ -674,6 +676,25 @@ int main()
 							entity.SetTransformFromPhysicsBody(bodyPosition, bodyRotation);
 						}
 					}
+				}
+			}
+			for (const TriggerEvent& triggerEvent : physicsWorld.DrainTriggerEvents())
+			{
+				if (triggerEvent.action == "KillPlayer")
+				{
+					playerHealth.TakeDamage(playerHealth.current);
+				}
+				else if (triggerEvent.action == "LogMessage")
+				{
+					LOG_INFO("Trigger '{}' activated.", triggerEvent.entityName);
+				}
+				else if (triggerEvent.action == "PlaySound")
+				{
+					audioEngine.PlayOneShot("Assets/Audio/test.wav");
+				}
+				else if (triggerEvent.action.rfind("LoadLevel:", 0) == 0)
+				{
+					deferredLevelLoad = triggerEvent.action.substr(std::string("LoadLevel:").size());
 				}
 			}
 			enemy.Update(
@@ -696,6 +717,67 @@ int main()
 				enemy.ResetToSpawn(scene);
 				playerHealth.Reset();
 				LOG_WARN("Player died and the level was reset.");
+			}
+
+			if (!deferredLevelLoad.empty())
+			{
+				std::filesystem::path levelFile = std::filesystem::path(deferredLevelLoad).filename();
+				if (levelFile.extension() != ".json")
+				{
+					levelFile.replace_extension(".json");
+				}
+				const std::string levelPath = (std::filesystem::path("Assets/Scenes") / levelFile).string();
+				SceneSerializer::SceneSettings loadedSettings;
+				loadedSettings.playerSpawn = playerController.GetPosition();
+				loadedSettings.lightDirection = { sceneSettings.lightDirection[0], sceneSettings.lightDirection[1], sceneSettings.lightDirection[2] };
+				loadedSettings.lightColor = { sceneSettings.lightColor[0], sceneSettings.lightColor[1], sceneSettings.lightColor[2] };
+				loadedSettings.lightIntensity = sceneSettings.lightIntensity;
+				loadedSettings.ambientIntensity = sceneSettings.ambientIntensity;
+				loadedSettings.iblIntensity = sceneSettings.iblIntensity;
+				loadedSettings.enableShadows = sceneSettings.enableShadows;
+				loadedSettings.shadowBias = sceneSettings.shadowBias;
+				loadedSettings.shadowDistance = sceneSettings.shadowDistance;
+				loadedSettings.enableSkybox = sceneSettings.enableSkybox;
+				loadedSettings.useNormalMap = sceneSettings.useNormalMap;
+				loadedSettings.gravity = playerController.GetSettings().gravity;
+				loadedSettings.eyeHeight = playerController.GetSettings().eyeHeight;
+				loadedSettings.interactDistance = interactionSettings.interactDistance;
+				loadedSettings.impulseStrength = interactionSettings.impulseStrength;
+				loadedSettings.masterVolume = audioEngine.GetMasterVolume();
+				loadedSettings.mute = audioEngine.IsMuted();
+				loadedSettings.simulatePhysics = physicsSettings.simulatePhysics;
+				loadedSettings.clearColor = { sceneSettings.clearColor[0], sceneSettings.clearColor[1], sceneSettings.clearColor[2], sceneSettings.clearColor[3] };
+				if (SceneSerializer::LoadScene(scene, physicsWorld, levelPath, loadedSettings))
+				{
+					sceneSettings.lightDirection[0] = loadedSettings.lightDirection.x;
+					sceneSettings.lightDirection[1] = loadedSettings.lightDirection.y;
+					sceneSettings.lightDirection[2] = loadedSettings.lightDirection.z;
+					sceneSettings.lightColor[0] = loadedSettings.lightColor.x;
+					sceneSettings.lightColor[1] = loadedSettings.lightColor.y;
+					sceneSettings.lightColor[2] = loadedSettings.lightColor.z;
+					sceneSettings.lightIntensity = loadedSettings.lightIntensity;
+					sceneSettings.ambientIntensity = loadedSettings.ambientIntensity;
+					sceneSettings.iblIntensity = loadedSettings.iblIntensity;
+					sceneSettings.enableShadows = loadedSettings.enableShadows;
+					sceneSettings.shadowBias = loadedSettings.shadowBias;
+					sceneSettings.shadowDistance = loadedSettings.shadowDistance;
+					sceneSettings.enableSkybox = loadedSettings.enableSkybox;
+					sceneSettings.useNormalMap = loadedSettings.useNormalMap;
+					sceneSettings.clearColor[0] = loadedSettings.clearColor.x;
+					sceneSettings.clearColor[1] = loadedSettings.clearColor.y;
+					sceneSettings.clearColor[2] = loadedSettings.clearColor.z;
+					sceneSettings.clearColor[3] = loadedSettings.clearColor.w;
+					playerController.GetSettings().gravity = loadedSettings.gravity;
+					playerController.GetSettings().eyeHeight = loadedSettings.eyeHeight;
+					interactionSettings.interactDistance = loadedSettings.interactDistance;
+					interactionSettings.impulseStrength = loadedSettings.impulseStrength;
+					audioEngine.SetMasterVolume(loadedSettings.masterVolume);
+					audioEngine.SetMuted(loadedSettings.mute);
+					physicsSettings.simulatePhysics = loadedSettings.simulatePhysics;
+					playerController.SetPosition(loadedSettings.playerSpawn);
+					playerController.SyncCamera(camera);
+					playerHealth.Reset();
+				}
 			}
 
 			RaycastHit targetHit;
@@ -723,7 +805,7 @@ int main()
 					{
 						targetName = targetedEntity->name;
 						targetDistance = targetHit.distance;
-						targetIsDynamic = !targetedEntity->isStatic;
+						targetIsDynamic = targetedEntity->type == EntityType::DynamicProp || targetedEntity->type == EntityType::Enemy;
 					}
 				}
 			}
@@ -743,7 +825,8 @@ int main()
 			const bool impulseRequested = input.IsKeyPressed(VK_RBUTTON)
 				|| (input.IsKeyPressed('E') && !imguiIO.WantCaptureKeyboard);
 			if (canInteract && impulseRequested && targetedEntity != nullptr
-				&& targetedEntity->hasPhysics && !targetedEntity->isStatic)
+				&& targetedEntity->hasPhysics
+				&& (targetedEntity->type == EntityType::DynamicProp || targetedEntity->type == EntityType::Enemy))
 			{
 				DirectX::XMFLOAT3 forward{};
 				DirectX::XMStoreFloat3(&forward, camera.GetForwardVector());
@@ -839,7 +922,7 @@ int main()
 			groundMesh.Draw(context);
 			for (const Entity& entity : scene.GetEntities())
 			{
-				if (!entity.visible || !entity.castShadows)
+				if (!entity.visible || !entity.hasVisual || !entity.castShadows || entity.type == EntityType::TriggerBox)
 				{
 					continue;
 				}
@@ -871,7 +954,7 @@ int main()
 
 			for (const Entity& entity : scene.GetEntities())
 			{
-				if (!entity.visible)
+				if (!entity.visible || !entity.hasVisual || entity.type == EntityType::TriggerBox)
 				{
 					continue;
 				}

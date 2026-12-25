@@ -14,6 +14,7 @@ Enemy::Enemy(Scene& scene, PhysicsWorld& physicsWorld, DirectX::XMFLOAT3 spawnPo
 {
 	Entity entity;
 	entity.name = "Enemy";
+	SetEntityType(entity, EntityType::Enemy);
 	entity.transform.position = spawnPosition;
 	entity.transform.scale = { 0.5f, 1.0f, 0.5f };
 	entity.colliderHalfExtents = { 0.5f, 1.0f, 0.5f };

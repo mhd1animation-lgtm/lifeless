@@ -7,12 +7,20 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace JPH
 {
 	class PhysicsSystem;
 	class TempAllocator;
 }
+
+struct TriggerEvent final
+{
+	std::string action;
+	std::string entityName;
+};
 
 struct RaycastHit final
 {
@@ -42,6 +50,14 @@ public:
 		DirectX::XMFLOAT3 position,
 		DirectX::XMFLOAT3 halfExtents,
 		DirectX::XMFLOAT3 rotationDegrees = {});
+	uint32_t CreateTriggerBox(
+		DirectX::XMFLOAT3 position,
+		DirectX::XMFLOAT3 size,
+		DirectX::XMFLOAT3 rotationDegrees,
+		std::string entityName,
+		std::string action);
+	void QueueTriggerContact(std::uint64_t triggerToken);
+	std::vector<TriggerEvent> DrainTriggerEvents();
 	uint32_t CreateDynamicBox(
 		DirectX::XMFLOAT3 position,
 		DirectX::XMFLOAT3 halfExtents,

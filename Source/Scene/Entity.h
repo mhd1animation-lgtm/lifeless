@@ -5,8 +5,41 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 
 struct Model;
+
+struct Entity;
+
+enum class EntityType
+{
+	StaticProp,
+	DynamicProp,
+	Enemy,
+	TriggerBox
+};
+
+inline std::string_view EntityTypeToString(EntityType type) noexcept
+{
+	switch (type)
+	{
+	case EntityType::StaticProp: return "StaticProp";
+	case EntityType::DynamicProp: return "DynamicProp";
+	case EntityType::Enemy: return "Enemy";
+	case EntityType::TriggerBox: return "TriggerBox";
+	default: return "StaticProp";
+	}
+}
+
+inline bool TryEntityTypeFromString(std::string_view value, EntityType& outType) noexcept
+{
+	if (value == "StaticProp") outType = EntityType::StaticProp;
+	else if (value == "DynamicProp") outType = EntityType::DynamicProp;
+	else if (value == "Enemy") outType = EntityType::Enemy;
+	else if (value == "TriggerBox") outType = EntityType::TriggerBox;
+	else return false;
+	return true;
+}
 
 struct Entity final
 {
@@ -14,6 +47,13 @@ struct Entity final
 	std::string modelPath;
 	Transform transform;
 	std::shared_ptr<Model> model;
+	EntityType type = EntityType::StaticProp;
+	bool hasVisual = true;
+	std::string triggerAction = "None";
+	DirectX::XMFLOAT3 triggerSize{ 2.0f, 2.0f, 2.0f };
+	float health = 100.0f;
+	float damage = 10.0f;
+	float moveSpeed = 2.0f;
 	bool visible = true;
 	bool castShadows = true;
 	bool hasPhysics = false;
@@ -57,3 +97,15 @@ struct Entity final
 			bodyPosition.z - worldOffset.z};
 	}
 };
+
+inline void SetEntityType(Entity& entity, EntityType type)
+{
+	entity.type = type;
+	entity.hasVisual = type != EntityType::TriggerBox;
+	entity.hasPhysics = true;
+	entity.isStatic = type == EntityType::StaticProp || type == EntityType::TriggerBox;
+	if (type == EntityType::StaticProp || type == EntityType::TriggerBox)
+	{
+		entity.colliderOffset = {};
+	}
+}

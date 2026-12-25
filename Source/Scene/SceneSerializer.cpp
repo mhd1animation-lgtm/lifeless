@@ -121,21 +121,18 @@ std::string ReadRequiredString(const Json& object, const char* key)
 	return value->get<std::string>();
 }
 
-bool ReadRequiredBool(const Json& object, const char* key)
-{
-	const auto value = object.find(key);
-	if (value == object.end() || !value->is_boolean())
-	{
-		throw std::runtime_error(std::string("Missing or invalid boolean field '") + key + "'.");
-	}
-	return value->get<bool>();
-}
-
 Json SerializeEntity(const Entity& entity)
 {
 	return {
 		{"name", entity.name},
 		{"modelPath", entity.modelPath},
+		{"type", std::string(EntityTypeToString(entity.type))},
+		{"hasVisual", entity.hasVisual},
+		{"triggerAction", entity.triggerAction},
+		{"triggerSize", ToJson(entity.triggerSize)},
+		{"health", entity.health},
+		{"damage", entity.damage},
+		{"moveSpeed", entity.moveSpeed},
 		{"visible", entity.visible},
 		{"castShadows", entity.castShadows},
 		{"position", ToJson(entity.transform.position)},
@@ -151,12 +148,51 @@ Entity DeserializeEntity(const Json& data, Scene& scene)
 {
 	Entity entity;
 	entity.name = ReadRequiredString(data, "name");
-	entity.modelPath = ReadRequiredString(data, "modelPath");
+	entity.modelPath = data.value("modelPath", std::string{});
 
-	const auto position = data.find("position");
-	const auto rotation = data.find("rotation");
-	const auto scale = data.find("scale");
-	if (position != data.end())
+	const Json emptyObject = Json::object();
+	const auto legacyPhysics = data.find("physics");
+	const Json& physicsData = legacyPhysics != data.end() && legacyPhysics->is_object()
+		? *legacyPhysics : emptyObject;
+	const auto legacyTransform = data.find("transform");
+	const Json& transformData = legacyTransform != data.end() && legacyTransform->is_object()
+		? *legacyTransform : data;
+	const bool savedHasPhysics = ReadOptionalBool(
+		data, "hasPhysics", ReadOptionalBool(physicsData, "hasPhysics", false));
+	const bool savedIsStatic = ReadOptionalBool(
+		data, "isStatic", ReadOptionalBool(physicsData, "isStatic", false));
+	if (data.contains("type") && data["type"].is_string())
+	{
+		const std::string typeName = data["type"].get<std::string>();
+		if (!TryEntityTypeFromString(typeName, entity.type))
+		{
+			entity.type = savedHasPhysics
+				? (savedIsStatic ? EntityType::StaticProp : EntityType::DynamicProp)
+				: EntityType::StaticProp;
+			LOG_WARN("Entity '{}' has an unknown type '{}'; inferred a compatible type.", entity.name, typeName);
+		}
+	}
+	else
+	{
+		entity.type = savedHasPhysics
+			? (savedIsStatic ? EntityType::StaticProp : EntityType::DynamicProp)
+			: EntityType::StaticProp;
+		if (!data.contains("type"))
+		{
+			LOG_WARN("Entity '{}' is missing type; inferred '{}'.", entity.name, EntityTypeToString(entity.type));
+		}
+	}
+	entity.hasVisual = data.value("hasVisual", entity.type != EntityType::TriggerBox);
+	entity.triggerAction = data.value("triggerAction", std::string("None"));
+	entity.triggerSize = ReadOptionalFloat3(data, "triggerSize", entity.triggerSize);
+	entity.health = ReadOptionalFloat(data, "health", entity.health);
+	entity.damage = ReadOptionalFloat(data, "damage", entity.damage);
+	entity.moveSpeed = ReadOptionalFloat(data, "moveSpeed", entity.moveSpeed);
+
+	const auto position = transformData.find("position");
+	const auto rotation = transformData.find("rotation");
+	const auto scale = transformData.find("scale");
+	if (position != transformData.end())
 	{
 		entity.transform.position = ReadFloat3(*position, "position");
 	}
@@ -165,7 +201,7 @@ Entity DeserializeEntity(const Json& data, Scene& scene)
 		entity.transform.position = { 0.0f, 0.0f, 0.0f };
 		LOG_WARN("Entity '{}' is missing position; using (0, 0, 0).", entity.name);
 	}
-	if (rotation != data.end())
+	if (rotation != transformData.end())
 	{
 		entity.transform.rotation = ReadFloat3(*rotation, "rotation");
 	}
@@ -174,7 +210,7 @@ Entity DeserializeEntity(const Json& data, Scene& scene)
 		entity.transform.rotation = { 0.0f, 0.0f, 0.0f };
 		LOG_WARN("Entity '{}' is missing rotation; using (0, 0, 0).", entity.name);
 	}
-	if (scale != data.end())
+	if (scale != transformData.end())
 	{
 		entity.transform.scale = ReadFloat3(*scale, "scale");
 	}
@@ -183,61 +219,39 @@ Entity DeserializeEntity(const Json& data, Scene& scene)
 		entity.transform.scale = { 1.0f, 1.0f, 1.0f };
 		LOG_WARN("Entity '{}' is missing scale; using (1, 1, 1).", entity.name);
 	}
-	if (data.contains("visible"))
+	entity.visible = data.value("visible", true);
+	if (!data.contains("visible"))
 	{
-		entity.visible = ReadRequiredBool(data, "visible");
-	}
-	else
-	{
-		entity.visible = true;
 		LOG_WARN("Entity '{}' is missing visible; using true.", entity.name);
 	}
-	if (data.contains("castShadows"))
+	entity.castShadows = data.value("castShadows", true);
+	if (!data.contains("castShadows"))
 	{
-		entity.castShadows = ReadRequiredBool(data, "castShadows");
-	}
-	else
-	{
-		entity.castShadows = true;
 		LOG_WARN("Entity '{}' is missing castShadows; using true.", entity.name);
 	}
-	if (data.contains("hasPhysics"))
+	entity.hasPhysics = ReadOptionalBool(data, "hasPhysics", savedHasPhysics);
+	if (!data.contains("hasPhysics") && !physicsData.contains("hasPhysics"))
 	{
-		entity.hasPhysics = ReadRequiredBool(data, "hasPhysics");
+		entity.hasPhysics = entity.type == EntityType::TriggerBox;
+		LOG_WARN("Entity '{}' is missing hasPhysics; using {}.", entity.name, entity.hasPhysics);
 	}
-	else
+	entity.isStatic = ReadOptionalBool(
+		data, "isStatic", ReadOptionalBool(physicsData, "isStatic", entity.type == EntityType::StaticProp || entity.type == EntityType::TriggerBox));
+	if (!data.contains("isStatic") && !physicsData.contains("isStatic"))
 	{
-		entity.hasPhysics = false;
-		LOG_WARN("Entity '{}' is missing hasPhysics; using false.", entity.name);
-	}
-	if (data.contains("isStatic"))
-	{
-		entity.isStatic = ReadRequiredBool(data, "isStatic");
-	}
-	else
-	{
-		entity.isStatic = false;
-		LOG_WARN("Entity '{}' is missing isStatic; using false.", entity.name);
+		LOG_WARN("Entity '{}' is missing isStatic; using {}.", entity.name, entity.isStatic);
 	}
 
-	const auto halfExtents = data.find("colliderHalfExtents");
-	if (halfExtents != data.end())
+	entity.colliderHalfExtents = ReadOptionalFloat3(
+		data, "colliderHalfExtents", ReadOptionalFloat3(physicsData, "colliderHalfExtents", entity.colliderHalfExtents));
+	if (!data.contains("colliderHalfExtents") && !physicsData.contains("colliderHalfExtents"))
 	{
-		entity.colliderHalfExtents = ReadFloat3(*halfExtents, "colliderHalfExtents");
-	}
-	else
-	{
-		entity.colliderHalfExtents = { 0.5f, 1.0f, 0.5f };
 		LOG_WARN("Entity '{}' is missing colliderHalfExtents; using (0.5, 1, 0.5).", entity.name);
 	}
-	const auto offset = data.find("colliderOffset");
-	if (offset != data.end())
+	entity.colliderOffset = ReadOptionalFloat3(
+		data, "colliderOffset", ReadOptionalFloat3(physicsData, "colliderOffset", entity.colliderOffset));
+	if (!data.contains("colliderOffset") && !physicsData.contains("colliderOffset"))
 	{
-		entity.colliderOffset = ReadFloat3(*offset, "colliderOffset");
-	}
-	else
-	{
-		entity.colliderOffset = { 0.0f, 1.0f, 0.0f };
 		LOG_WARN("Entity '{}' is missing colliderOffset; using (0, 1, 0).", entity.name);
 	}
 	if (entity.hasPhysics && (entity.colliderHalfExtents.x <= 0.0f
@@ -247,6 +261,10 @@ Entity DeserializeEntity(const Json& data, Scene& scene)
 		throw std::runtime_error("Physics collider half extents must be positive.");
 	}
 
+	if (entity.type == EntityType::TriggerBox)
+	{
+		entity.hasPhysics = true;
+	}
 	if (!entity.modelPath.empty())
 	{
 		entity.model = scene.LoadModel(entity.modelPath);
@@ -262,7 +280,7 @@ bool SaveScene(const Scene& scene, const std::string& filePath, const SceneSetti
 	try
 	{
 		Json document;
-		document["version"] = 2;
+		document["version"] = 3;
 		document["lighting"] = {
 			{"lightDirection", ToJson(settings.lightDirection)},
 			{"lightColor", ToJson(settings.lightColor)},
@@ -442,9 +460,23 @@ bool LoadScene(Scene& scene, PhysicsWorld& physicsWorld, const std::string& file
 		{
 			if (entity.hasPhysics)
 			{
-				entity.physicsBodyId = entity.isStatic
-					? physicsWorld.CreateStaticBox(entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, entity.transform.rotation)
-					: physicsWorld.CreateDynamicBox(entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, 1.0f, entity.transform.rotation);
+				switch (entity.type)
+				{
+				case EntityType::StaticProp:
+					entity.physicsBodyId = physicsWorld.CreateStaticBox(
+						entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, entity.transform.rotation);
+					break;
+				case EntityType::DynamicProp:
+				case EntityType::Enemy:
+					entity.physicsBodyId = physicsWorld.CreateDynamicBox(
+						entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, 1.0f, entity.transform.rotation);
+					break;
+				case EntityType::TriggerBox:
+					entity.physicsBodyId = physicsWorld.CreateTriggerBox(
+						entity.transform.position, entity.triggerSize, entity.transform.rotation,
+						entity.name, entity.triggerAction);
+					break;
+				}
 				if (entity.physicsBodyId == 0xFFFFFFFFu)
 				{
 					throw std::runtime_error("Failed to create a physics body for entity '" + entity.name + "'.");

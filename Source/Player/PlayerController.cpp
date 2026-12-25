@@ -26,14 +26,42 @@ namespace
 	}
 }
 
+namespace
+{
+class PlayerTriggerContactListener final : public JPH::CharacterContactListener
+{
+public:
+	explicit PlayerTriggerContactListener(PhysicsWorld& physicsWorld)
+		: m_physicsWorld(physicsWorld)
+	{
+	}
+
+	void OnContactAdded(const JPH::CharacterVirtual*, const JPH::CharacterContact& contact,
+		JPH::CharacterContactSettings& settings) override
+	{
+		if (contact.mIsSensorB)
+		{
+			settings.mCanPushCharacter = false;
+			settings.mCanReceiveImpulses = false;
+			m_physicsWorld.QueueTriggerContact(contact.mUserData);
+		}
+	}
+
+private:
+	PhysicsWorld& m_physicsWorld;
+};
+}
+
 struct PlayerController::Impl final
 {
 	JPH::CharacterVirtual* character = nullptr;
 	PhysicsWorld& physicsWorld;
 	AudioEngine& audioEngine;
+	PlayerTriggerContactListener triggerContactListener;
 	std::mt19937 randomEngine{ std::random_device{}() };
 
-	explicit Impl(PhysicsWorld& world, AudioEngine& audio) : physicsWorld(world), audioEngine(audio) { }
+	explicit Impl(PhysicsWorld& world, AudioEngine& audio)
+		: physicsWorld(world), audioEngine(audio), triggerContactListener(world) { }
 
 	~Impl()
 	{
@@ -98,6 +126,7 @@ PlayerController::PlayerController(PhysicsWorld& physicsWorld, AudioEngine& audi
 		LOG_ERROR("Failed to create the player CharacterVirtual instance.");
 		throw std::runtime_error("Failed to create the player CharacterVirtual instance.");
 	}
+	m_impl->character->SetListener(&m_impl->triggerContactListener);
 
 	LOG_INFO("Player CharacterVirtual initialized (height: {:.2f} m, radius: {:.2f} m).",
 		m_settings.capsuleHeight,

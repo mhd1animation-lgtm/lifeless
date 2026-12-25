@@ -18,11 +18,15 @@ JPH_SUPPRESS_WARNINGS
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/Body/BodyInterface.h>
+#include <Jolt/Physics/Collision/ContactListener.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <mutex>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace
@@ -115,9 +119,53 @@ bool AssertFailedImpl(const char* expression, const char* message, const char* f
 #endif
 }
 
+namespace
+{
+constexpr std::uint64_t PlayerPhysicsBodyTag = 0x4C494645504C4159ULL;
+
+class TriggerContactListener final : public JPH::ContactListener
+{
+public:
+	void OnContactAdded(const JPH::Body& body1, const JPH::Body& body2,
+		const JPH::ContactManifold&, JPH::ContactSettings&) override
+	{
+		if (body1.IsSensor() && body2.GetUserData() == PlayerPhysicsBodyTag)
+		{
+			Queue(body1.GetUserData());
+		}
+		else if (body2.IsSensor() && body1.GetUserData() == PlayerPhysicsBodyTag)
+		{
+			Queue(body2.GetUserData());
+		}
+	}
+
+	void Queue(std::uint64_t token)
+	{
+		std::lock_guard lock(m_mutex);
+		m_pendingTokens.push_back(token);
+	}
+
+	std::vector<std::uint64_t> Drain()
+	{
+		std::lock_guard lock(m_mutex);
+		std::vector<std::uint64_t> pending;
+		pending.swap(m_pendingTokens);
+		return pending;
+	}
+
+private:
+	std::mutex m_mutex;
+	std::vector<std::uint64_t> m_pendingTokens;
+};
+}
+
 struct PhysicsWorld::Impl
 {
 	JPH::PhysicsSystem physicsSystem;
+	TriggerContactListener triggerContactListener;
+	std::unordered_map<std::uint64_t, TriggerEvent> triggerEvents;
+	std::unordered_map<std::uint32_t, std::uint64_t> triggerTokensByBody;
+	std::uint64_t nextTriggerToken = 1;
 	JPH::TempAllocatorImpl tempAllocator{10 * 1024 * 1024};
 	JPH::JobSystemThreadPool jobSystem{2048, 8};
 	BroadPhaseLayerInterface broadPhaseLayerInterface;
@@ -174,6 +222,7 @@ PhysicsWorld::PhysicsWorld()
 		m_impl->broadPhaseLayerInterface,
 		m_impl->objectVsBroadPhaseLayerFilter,
 		m_impl->objectLayerPairFilter);
+	m_impl->physicsSystem.SetContactListener(&m_impl->triggerContactListener);
 	m_impl->physicsSystem.SetGravity(JPH::Vec3(0.0f, -9.81f, 0.0f));
 	m_initialized = true;
 }
@@ -192,6 +241,7 @@ void PhysicsWorld::Shutdown() noexcept
 
 	if (m_impl)
 	{
+		m_impl->physicsSystem.SetContactListener(nullptr);
 		JPH::BodyInterface& bodyInterface = m_impl->physicsSystem.GetBodyInterface();
 		for (JPH::BodyID bodyId : m_impl->bodies)
 		{
@@ -313,6 +363,78 @@ uint32_t PhysicsWorld::CreateStaticBox(
 		m_impl->bodies.push_back(bodyId);
 	}
 	return bodyId.IsInvalid() ? 0xFFFFFFFFu : ToUint32(bodyId);
+}
+
+uint32_t PhysicsWorld::CreateTriggerBox(
+	DirectX::XMFLOAT3 position,
+	DirectX::XMFLOAT3 size,
+	DirectX::XMFLOAT3 rotationDegrees,
+	std::string entityName,
+	std::string action)
+{
+	if (!m_initialized || !std::isfinite(size.x) || !std::isfinite(size.y) || !std::isfinite(size.z)
+		|| size.x <= 0.0f || size.y <= 0.0f || size.z <= 0.0f)
+	{
+		return 0xFFFFFFFFu;
+	}
+
+	JPH::BoxShapeSettings shapeSettings(JPH::Vec3(size.x * 0.5f, size.y * 0.5f, size.z * 0.5f));
+	JPH::ShapeSettings::ShapeResult shapeResult = shapeSettings.Create();
+	if (shapeResult.HasError())
+	{
+		return 0xFFFFFFFFu;
+	}
+
+	const JPH::Quat rotation = JPH::Quat::sEulerAngles(JPH::Vec3(
+		DirectX::XMConvertToRadians(rotationDegrees.x),
+		DirectX::XMConvertToRadians(rotationDegrees.y),
+		DirectX::XMConvertToRadians(rotationDegrees.z)));
+	const std::uint64_t token = m_impl->nextTriggerToken++;
+	JPH::BodyCreationSettings settings(
+		shapeResult.Get(),
+		JPH::RVec3(position.x, position.y, position.z),
+		rotation,
+		JPH::EMotionType::Static,
+		Layers::NonMoving);
+	settings.mIsSensor = true;
+	settings.mUserData = token;
+
+	JPH::BodyID bodyId = m_impl->physicsSystem.GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
+	if (bodyId.IsInvalid())
+	{
+		return 0xFFFFFFFFu;
+	}
+	m_impl->bodies.push_back(bodyId);
+	m_impl->triggerEvents.emplace(token, TriggerEvent{ std::move(action), std::move(entityName) });
+	m_impl->triggerTokensByBody.emplace(ToUint32(bodyId), token);
+	return ToUint32(bodyId);
+}
+
+void PhysicsWorld::QueueTriggerContact(std::uint64_t triggerToken)
+{
+	if (m_initialized && m_impl && triggerToken != 0)
+	{
+		m_impl->triggerContactListener.Queue(triggerToken);
+	}
+}
+
+std::vector<TriggerEvent> PhysicsWorld::DrainTriggerEvents()
+{
+	std::vector<TriggerEvent> events;
+	if (!m_initialized || !m_impl)
+	{
+		return events;
+	}
+
+	for (const std::uint64_t token : m_impl->triggerContactListener.Drain())
+	{
+		const auto trigger = m_impl->triggerEvents.find(token);
+		if (trigger != m_impl->triggerEvents.end())
+		{
+			events.push_back(trigger->second);
+		}
+	}
+	return events;
 }
 
 uint32_t PhysicsWorld::CreateDynamicBox(
@@ -566,6 +688,12 @@ bool PhysicsWorld::RemoveBody(uint32_t bodyId)
 	}
 
 	JPH::BodyID id = FromUint32(bodyId);
+	const auto triggerToken = m_impl->triggerTokensByBody.find(bodyId);
+	if (triggerToken != m_impl->triggerTokensByBody.end())
+	{
+		m_impl->triggerEvents.erase(triggerToken->second);
+		m_impl->triggerTokensByBody.erase(triggerToken);
+	}
 	JPH::BodyInterface& bodyInterface = m_impl->physicsSystem.GetBodyInterface();
 	if (!bodyInterface.IsAdded(id))
 	{

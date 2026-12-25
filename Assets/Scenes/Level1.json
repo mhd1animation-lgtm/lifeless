@@ -16,25 +16,36 @@
                 2.3141837120056152,
                 0.0
             ],
+            "damage": 10.0,
             "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
             "isStatic": false,
             "modelPath": "Assets\\test_model.glb",
+            "moveSpeed": 2.0,
             "name": "King_Center",
             "position": [
-                0.04060913249850273,
-                1.9911127090454102,
-                0.0318944975733757
+                0.04365161061286926,
+                1.9880099296569824,
+                0.18670545518398285
             ],
             "rotation": [
-                -0.014484906569123268,
-                0.0011431341990828514,
-                -0.29327404499053955
+                0.00467008026316762,
+                -0.8449525833129883,
+                0.001106482115574181
             ],
             "scale": [
                 1.0,
                 1.0,
                 1.0
             ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "DynamicProp",
             "visible": true
         },
         {
@@ -49,25 +60,36 @@
                 2.3141837120056152,
                 0.0
             ],
+            "damage": 10.0,
             "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
             "isStatic": false,
             "modelPath": "Assets\\test_model.glb",
+            "moveSpeed": 2.0,
             "name": "King_Left",
             "position": [
-                -2.5002565383911133,
-                -8.106231689453125e-06,
-                1.499143123626709
+                -2.59427547454834,
+                -0.0077784061431884766,
+                1.4891873598098755
             ],
             "rotation": [
-                0.0001117331485147588,
-                -15.000000953674316,
-                -0.00045214639976620674
+                0.10049277544021606,
+                -12.924030303955078,
+                -0.4489825665950775
             ],
             "scale": [
                 1.0,
                 1.0,
                 1.0
             ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "DynamicProp",
             "visible": true
         },
         {
@@ -82,25 +104,36 @@
                 2.0827653408050537,
                 0.0
             ],
+            "damage": 10.0,
             "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
             "isStatic": false,
             "modelPath": "Assets\\test_model.glb",
+            "moveSpeed": 2.0,
             "name": "King_Right",
             "position": [
-                2.498831272125244,
-                -0.019999027252197266,
-                -1.0008177757263184
+                2.498814105987549,
+                -0.01999688148498535,
+                -1.0008305311203003
             ],
             "rotation": [
-                9.363081517221872e-06,
-                -7.611702312715352e-05,
-                5.205166235100478e-05
+                5.2488008805084974e-05,
+                -7.611800538143143e-05,
+                0.00014112773351371288
             ],
             "scale": [
                 0.8999999761581421,
                 0.8999999761581421,
                 0.8999999761581421
             ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "DynamicProp",
             "visible": true
         },
         {
@@ -115,14 +148,18 @@
                 0.0,
                 0.0
             ],
+            "damage": 10.0,
             "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
             "isStatic": false,
             "modelPath": "",
+            "moveSpeed": 2.0,
             "name": "Enemy",
             "position": [
-                -8.173746209649835e-06,
-                0.9940139055252075,
-                -9.62021658779122e-07
+                -3.838147677015513e-05,
+                0.9880797863006592,
+                0.00020850510918535292
             ],
             "rotation": [
                 0.0,
@@ -134,6 +171,145 @@
                 1.0,
                 0.5
             ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "Enemy",
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "colliderHalfExtents": [
+                0.5,
+                1.0,
+                0.5
+            ],
+            "colliderOffset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "damage": 10.0,
+            "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
+            "isStatic": false,
+            "modelPath": "",
+            "moveSpeed": 2.0,
+            "name": "Enemy 5",
+            "position": [
+                -1.051910161972046,
+                0.9872641563415527,
+                6.96999454498291
+            ],
+            "rotation": [
+                0.03269988298416138,
+                -1.2650036811828613,
+                -0.830142080783844
+            ],
+            "scale": [
+                1.0,
+                1.0,
+                1.0
+            ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "Enemy",
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "colliderHalfExtents": [
+                0.5,
+                1.0,
+                0.5
+            ],
+            "colliderOffset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "damage": 10.0,
+            "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
+            "isStatic": false,
+            "modelPath": "",
+            "moveSpeed": 2.0,
+            "name": "DynamicProp 6",
+            "position": [
+                -5.859999179840088,
+                0.48241668939590454,
+                -1.9659855365753174
+            ],
+            "rotation": [
+                -90.15764617919922,
+                29.603504180908203,
+                -0.31888505816459656
+            ],
+            "scale": [
+                1.0,
+                1.0,
+                1.0
+            ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "DynamicProp",
+            "visible": true
+        },
+        {
+            "castShadows": true,
+            "colliderHalfExtents": [
+                0.5,
+                1.0,
+                0.5
+            ],
+            "colliderOffset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "damage": 10.0,
+            "hasPhysics": true,
+            "hasVisual": true,
+            "health": 100.0,
+            "isStatic": true,
+            "modelPath": "",
+            "moveSpeed": 2.0,
+            "name": "StaticProp 7",
+            "position": [
+                2.7200000286102295,
+                3.190000057220459,
+                -7.619999885559082
+            ],
+            "rotation": [
+                0.0,
+                0.0,
+                -50.0
+            ],
+            "scale": [
+                1.0,
+                1.0,
+                1.0
+            ],
+            "triggerAction": "None",
+            "triggerSize": [
+                2.0,
+                2.0,
+                2.0
+            ],
+            "type": "StaticProp",
             "visible": true
         }
     ],
@@ -149,8 +325,8 @@
         "iblIntensity": 0.699999988079071,
         "lightColor": [
             1.0,
-            0.9607843160629272,
-            0.0
+            0.9599999785423279,
+            0.8999999761581421
         ],
         "lightDirection": [
             -0.4000000059604645,
@@ -187,5 +363,5 @@
         ],
         "simulatePhysics": true
     },
-    "version": 2
+    "version": 3
 }

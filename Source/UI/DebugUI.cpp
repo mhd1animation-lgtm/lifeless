@@ -462,7 +462,8 @@ namespace
 		std::size_t physicsIndex = 0;
 		for (Entity& entity : scene.GetEntities())
 		{
-			if (!entity.hasPhysics || entity.isStatic)
+			if (!entity.hasPhysics
+				|| (entity.type != EntityType::DynamicProp && entity.type != EntityType::Enemy))
 			{
 				continue;
 			}
@@ -684,6 +685,57 @@ namespace DebugUI
 		ImGui::PopStyleVar();
 
 		std::vector<Entity>& entities = scene.GetEntities();
+		const auto recreateEntityPhysics = [&](Entity& entity)
+		{
+			if (entity.physicsBodyId != 0xFFFFFFFFu)
+			{
+				physicsWorld.RemoveBody(entity.physicsBodyId);
+				entity.physicsBodyId = 0xFFFFFFFFu;
+			}
+			if (!entity.hasPhysics)
+			{
+				return;
+			}
+			switch (entity.type)
+			{
+			case EntityType::StaticProp:
+				entity.physicsBodyId = physicsWorld.CreateStaticBox(
+					entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, entity.transform.rotation);
+				break;
+			case EntityType::DynamicProp:
+			case EntityType::Enemy:
+				entity.physicsBodyId = physicsWorld.CreateDynamicBox(
+					entity.GetPhysicsBodyPosition(), entity.colliderHalfExtents, 1.0f, entity.transform.rotation);
+				break;
+			case EntityType::TriggerBox:
+				entity.physicsBodyId = physicsWorld.CreateTriggerBox(
+					entity.transform.position, entity.triggerSize, entity.transform.rotation,
+					entity.name, entity.triggerAction);
+				break;
+			}
+			if (entity.physicsBodyId == 0xFFFFFFFFu)
+			{
+				LOG_ERROR("Failed to create physics body for entity '{}'.", entity.name);
+			}
+		};
+		const auto addEntity = [&](EntityType type)
+		{
+			Entity entity;
+			SetEntityType(entity, type);
+			entity.colliderOffset = {};
+			entity.name = std::string(EntityTypeToString(type)) + " " + std::to_string(entities.size() + 1);
+			DirectX::XMFLOAT3 forward{};
+			DirectX::XMStoreFloat3(&forward, camera.GetForwardVector());
+			const DirectX::XMFLOAT3& cameraPosition = camera.GetPosition();
+			entity.transform.position = {
+				cameraPosition.x + forward.x * 2.0f,
+				cameraPosition.y + forward.y * 2.0f,
+				cameraPosition.z + forward.z * 2.0f};
+			scene.AddEntity(std::move(entity));
+			Entity& addedEntity = entities.back();
+			recreateEntityPhysics(addedEntity);
+			g_selectedEntityIndex = entities.size() - 1;
+		};
 		if (g_selectedEntityIndex >= entities.size())
 		{
 			g_selectedEntityIndex = entities.empty() ? 0 : entities.size() - 1;
@@ -733,10 +785,15 @@ namespace DebugUI
 		}
 		if (ImGui::Button("+ Add Entity", ImVec2(-FLT_MIN, 0.0f)))
 		{
-			Entity entity;
-			entity.name = "Entity " + std::to_string(entities.size() + 1);
-			scene.AddEntity(std::move(entity));
-			g_selectedEntityIndex = entities.size() - 1;
+			ImGui::OpenPopup("AddEntityTypePopup");
+		}
+		if (ImGui::BeginPopup("AddEntityTypePopup"))
+		{
+			if (ImGui::MenuItem("Static Prop")) addEntity(EntityType::StaticProp);
+			if (ImGui::MenuItem("Dynamic Prop")) addEntity(EntityType::DynamicProp);
+			if (ImGui::MenuItem("Enemy")) addEntity(EntityType::Enemy);
+			if (ImGui::MenuItem("Trigger Box")) addEntity(EntityType::TriggerBox);
+			ImGui::EndPopup();
 		}
 		ImGui::End();
 
@@ -752,6 +809,52 @@ namespace DebugUI
 			Entity& selectedEntity = entities[g_selectedEntityIndex];
 			ImGui::TextColored(ImVec4(0.45f, 0.78f, 0.82f, 1.0f), "%s", selectedEntity.name.c_str());
 			ImGui::Separator();
+			const char* entityTypeNames[]{ "Static Prop", "Dynamic Prop", "Enemy", "Trigger Box" };
+			int entityTypeIndex = static_cast<int>(selectedEntity.type);
+			if (ImGui::Combo("Entity Type", &entityTypeIndex, entityTypeNames, IM_ARRAYSIZE(entityTypeNames)))
+			{
+				SetEntityType(selectedEntity, static_cast<EntityType>(entityTypeIndex));
+				recreateEntityPhysics(selectedEntity);
+			}
+			ImGui::Checkbox("Has Visual", &selectedEntity.hasVisual);
+
+			if (selectedEntity.type == EntityType::TriggerBox)
+			{
+				ImGui::TextUnformatted("Trigger Size");
+				ImGui::SetNextItemWidth(-1.0f);
+				if (ImGui::DragFloat3("##TriggerSize", &selectedEntity.triggerSize.x, 0.1f, 0.1f, 100.0f))
+				{
+					recreateEntityPhysics(selectedEntity);
+				}
+				const char* triggerActions[]{ "None", "KillPlayer", "PlaySound", "LogMessage", "LoadLevel:Level2.json" };
+				if (ImGui::BeginCombo("Action Preset", selectedEntity.triggerAction.c_str()))
+				{
+					for (const char* action : triggerActions)
+					{
+						if (ImGui::Selectable(action, selectedEntity.triggerAction == action))
+						{
+							selectedEntity.triggerAction = action;
+							recreateEntityPhysics(selectedEntity);
+						}
+					}
+					ImGui::EndCombo();
+				}
+				char triggerActionBuffer[256]{};
+				std::snprintf(triggerActionBuffer, sizeof(triggerActionBuffer), "%s", selectedEntity.triggerAction.c_str());
+				ImGui::TextUnformatted("Trigger Action");
+				ImGui::SetNextItemWidth(-1.0f);
+				if (ImGui::InputText("##TriggerAction", triggerActionBuffer, sizeof(triggerActionBuffer)))
+				{
+					selectedEntity.triggerAction = triggerActionBuffer;
+					recreateEntityPhysics(selectedEntity);
+				}
+			}
+			else if (selectedEntity.type == EntityType::Enemy)
+			{
+				ImGui::DragFloat("Health", &selectedEntity.health, 1.0f, 0.0f, 10000.0f);
+				ImGui::DragFloat("Damage", &selectedEntity.damage, 0.5f, 0.0f, 1000.0f);
+				ImGui::DragFloat("Move Speed", &selectedEntity.moveSpeed, 0.1f, 0.0f, 100.0f);
+			}
 
 			if (ImGui::CollapsingHeader("Transform", ImGuiTreeNodeFlags_DefaultOpen))
 			{
@@ -766,12 +869,19 @@ namespace DebugUI
 					|| previousRotation.x != selectedEntity.transform.rotation.x
 					|| previousRotation.y != selectedEntity.transform.rotation.y
 					|| previousRotation.z != selectedEntity.transform.rotation.z;
-				if (selectedEntity.hasPhysics && !selectedEntity.isStatic && transformChanged)
+				if (selectedEntity.hasPhysics && transformChanged)
 				{
-					physicsWorld.SetBodyTransform(
-						selectedEntity.physicsBodyId,
+					if (selectedEntity.type == EntityType::TriggerBox)
+					{
+						recreateEntityPhysics(selectedEntity);
+					}
+					else
+					{
+						physicsWorld.SetBodyTransform(
+							selectedEntity.physicsBodyId,
 						selectedEntity.GetPhysicsBodyPosition(),
 						selectedEntity.transform.rotation);
+					}
 				}
 			}
 
@@ -781,10 +891,18 @@ namespace DebugUI
 				ImGui::Checkbox("Cast Shadows", &selectedEntity.castShadows);
 				ImGui::Text("Has Physics: %s", selectedEntity.hasPhysics ? "Yes" : "No");
 				ImGui::Text("Is Static: %s", selectedEntity.isStatic ? "Yes" : "No");
+				const DirectX::XMFLOAT3 previousColliderHalfExtents = selectedEntity.colliderHalfExtents;
 				DrawVectorControl("Collider Half Extents", selectedEntity.colliderHalfExtents.x, selectedEntity.colliderHalfExtents.y, selectedEntity.colliderHalfExtents.z, 0.05f, "%.2f", 0.05f, 100.0f);
+				if (selectedEntity.hasPhysics
+					&& (previousColliderHalfExtents.x != selectedEntity.colliderHalfExtents.x
+						|| previousColliderHalfExtents.y != selectedEntity.colliderHalfExtents.y
+						|| previousColliderHalfExtents.z != selectedEntity.colliderHalfExtents.z))
+				{
+					recreateEntityPhysics(selectedEntity);
+				}
 				const DirectX::XMFLOAT3 previousColliderOffset = selectedEntity.colliderOffset;
 				DrawVectorControl("Collider Offset", selectedEntity.colliderOffset.x, selectedEntity.colliderOffset.y, selectedEntity.colliderOffset.z, 0.05f, "%.2f", 0.0f, 0.0f);
-				if (selectedEntity.hasPhysics && !selectedEntity.isStatic
+				if (selectedEntity.hasPhysics && selectedEntity.type != EntityType::TriggerBox
 					&& (previousColliderOffset.x != selectedEntity.colliderOffset.x
 						|| previousColliderOffset.y != selectedEntity.colliderOffset.y
 						|| previousColliderOffset.z != selectedEntity.colliderOffset.z))
@@ -796,7 +914,8 @@ namespace DebugUI
 				}
 				if (ImGui::Button("Impulse Selected Up"))
 				{
-					if (selectedEntity.hasPhysics && !selectedEntity.isStatic)
+					if (selectedEntity.hasPhysics
+						&& (selectedEntity.type == EntityType::DynamicProp || selectedEntity.type == EntityType::Enemy))
 					{
 						physicsWorld.AddImpulse(selectedEntity.physicsBodyId, { 0.0f, 5.0f, 0.0f });
 					}
